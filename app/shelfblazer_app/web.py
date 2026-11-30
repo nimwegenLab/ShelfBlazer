@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.middleware.sessions import SessionMiddleware
 
-from shelfblazer import ids, markdown as md, perms
+from shelfblazer import ids, markdown as md, perms, readonly
 from shelfblazer.auth import Users
 from shelfblazer.search import Index
 from shelfblazer.store import TYPE_COLORS, Store
@@ -22,6 +22,8 @@ from .middleware import BodyLimit, NeedLogin, add_error_pages, add_security_head
 from .views import hue_of, initials, svg_icon, time_ago  # svg_icon is also imported from here by the tests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The pages where people type changes: during read-only maintenance, non-administrators get the notice instead of the form
+WRITE_PAGES = {"form.html", "bulk.html", "import_upload.html", "import_map.html", "import_preview.html", "move.html", "scan_link.html"}
 HASHING_THREADS = 4          # scrypt uses 32 MB per call: at most this many at once, off the event loop
 
 
@@ -29,6 +31,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
     os.makedirs(instance_dir, exist_ok=True)
     users = Users(os.path.join(instance_dir, "users.json"))
     store = Store(data_dir, users_lookup=users.resolve)
+    store.read_only = lambda: readonly.read(instance_dir)    # read-only maintenance mode (readonly.py): a file in instance/
     store.recover()
     index = Index(store, users.get)
     key_path = os.path.join(instance_dir, "secret.key")
@@ -111,6 +114,9 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
 
     def render(request, template, status=200, **ctx):
         u = user_of(request)
+        mode = store.read_only()
+        if mode is not None and template in WRITE_PAGES and not perms.is_admin(u):     # stop before the form, not at Save: nothing typed is lost
+            template, status, ctx = "error.html", 503, dict(code="Read-only", message="This page is for changes: it opens again when the maintenance has ended.")
         flashes = request.session.pop("flash", []) if "flash" in request.session else []
         ok = store.readable_types(u)
         base = dict(user=u, is_admin=perms.is_admin(u), csrf=csrf_token(request), flashes=flashes, schemas=store.schemas,
@@ -121,7 +127,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                     appearance=appearance_of(request), look=look_of(request), hue=hue_of, type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
                     here=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                     can_scan=bool(u) and bool(scanning.types(store, u)), my_nav=my_types(u),
-                    mcp_enabled=bool(endpoint), ai_set_up=bool(endpoint) and bool(u) and bool(users.tokens_of(u["username"])))
+                    maintenance=mode, mcp_enabled=bool(endpoint), ai_set_up=bool(endpoint) and bool(u) and bool(users.tokens_of(u["username"])))
         response = templates.TemplateResponse(request, template, {**base, **ctx}, status_code=status)
         shown = idlabels.labels(response.body.decode("utf-8"), u["uid"] if u else None, display)     # keys of personal records -> ST-P3[Alice]
         if shown.encode("utf-8") != response.body:
@@ -203,7 +209,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
     ctx = SimpleNamespace(store=store, users=users, index=index, render=render, need_user=need_user, need_admin=need_admin, user_of=user_of,
                           check_csrf=check_csrf, flash=flash, display=display, off_loop=off_loop,
                           form_descriptors=form_descriptors, type_hue=type_hue, computed_cell=computed_cell, present=present, cell=cell, label_of=label_of, picture=picture, ordered_types=ordered_types,
-                          edit_refusal=edit_refusal, mcp=bool(endpoint), collections_for=collections_for, safe_next=safe_next, https_only=https_only, my_types=my_types)
+                          edit_refusal=edit_refusal, mcp=bool(endpoint), collections_for=collections_for, safe_next=safe_next, https_only=https_only, my_types=my_types, instance_dir=instance_dir)
     lists.register(app, ctx)
     records.register(app, ctx)
     accounts.register(app, ctx)

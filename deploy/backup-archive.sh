@@ -8,6 +8,8 @@
 # RUNTIME_HOME holds data/ (the git repository) and instance/. DEST receives shelfblazer-YYYY-MM-DD.tar.gz.gpg (one per day;
 # a second run on the same day replaces it). DEST is either
 #   - a directory, ideally on storage OUTSIDE the server (a mounted share), or
+#   - "-": the encrypted archive is written to stdout (no files, no retention, nothing stored on this machine). The reader runs this
+#     script over ssh and keeps the result (see deploy/pull-archive.sh); it must check the exit status.
 #   - a remote location  user@host:path  (an HPC login host, an SFTP/rsync server): the archive is built in a temporary directory
 #     on this machine, uploaded with rsync over ssh, and the retention below is applied over there too. Everything goes through
 #     rsync, so the ssh key can be restricted to rsync in one folder (rrsync in authorized_keys). The folder must exist already.
@@ -39,8 +41,10 @@ command -v gpg >/dev/null || die "gpg is not installed"
 gpg --batch --list-keys "$GPG_RECIPIENT" >/dev/null 2>&1 || die "no public key for '$GPG_RECIPIENT' in this user's gpg keyring (gpg --import it)"
 
 # "user@host:path" is remote; a path with a slash before any colon is a local directory
-REMOTE=0
-if [[ "$DEST" == *:* && "${DEST%%:*}" != */* ]]; then
+REMOTE=0; STDOUT=0
+if [ "$DEST" = "-" ]; then
+  STDOUT=1                                                   # the encrypted archive goes to stdout; no files, no retention
+elif [[ "$DEST" == *:* && "${DEST%%:*}" != */* ]]; then
   REMOTE=1
   command -v rsync >/dev/null || die "rsync is not installed (needed for a remote DEST)"
   export RSYNC_RSH="${RSYNC_RSH:-ssh -o BatchMode=yes}"
@@ -56,7 +60,7 @@ TMP=""
 trap 'rm -rf "${STAGE:?}"; [ -z "$TMP" ] || rm -f "$TMP"' EXIT
 TODAY="$(date -u +%F)"
 NAME="shelfblazer-$TODAY.tar.gz.gpg"
-if [ "$REMOTE" = 1 ]; then TMP="$STAGE/$NAME"; else TMP="$DEST/.$NAME.partial"; fi
+if [ "$STDOUT" = 1 ]; then TMP=""; elif [ "$REMOTE" = 1 ]; then TMP="$STAGE/$NAME"; else TMP="$DEST/.$NAME.partial"; fi
 
 # the git history as one consistent file (the repository may change while we run; a bundle is a snapshot)
 git -C "$HOME_DIR/data" bundle create "$STAGE/data.bundle" --all >/dev/null 2>&1 || die "git bundle failed"
@@ -71,6 +75,13 @@ git bundle verify "$STAGE/data.bundle" >/dev/null 2>&1 || die "the git bundle do
 # attached files: LFS objects are immutable and content-addressed, so copying them while the app runs is safe
 PATHS=(instance)
 [ -d "$HOME_DIR/data/.git/lfs/objects" ] && PATHS+=(data/.git/lfs/objects)
+if [ "$STDOUT" = 1 ]; then
+  # nothing but the archive may reach stdout. The reader must check our exit status: a failure leaves a partial stream behind.
+  tar czf - -C "$HOME_DIR" "${PATHS[@]}" -C "$STAGE" data.bundle MANIFEST.txt \
+    | gpg --batch --yes --trust-model always --encrypt --recipient "$GPG_RECIPIENT"
+  echo "backup-archive: streamed $NAME" >&2
+  exit 0
+fi
 tar czf - -C "$HOME_DIR" "${PATHS[@]}" -C "$STAGE" data.bundle MANIFEST.txt \
   | gpg --batch --yes --trust-model always --encrypt --recipient "$GPG_RECIPIENT" -o "$TMP"
 [ -s "$TMP" ] || die "the encrypted archive is empty"

@@ -34,6 +34,52 @@ def parse(text):
     return RecordId(m.group(1), int(m.group(3)), m.group(2) == "P", m.group(4)) if m else None
 
 
+class IdSpan(NamedTuple):
+    """One item of an ID list: the numbers ``low`` to ``high``; ``prefix`` and ``personal`` only when the item was written as a full ID."""
+    prefix: str
+    personal: bool
+    low: int
+    high: int
+
+
+_SPAN = re.compile(r"^(?:([A-Z]{2})-(P)?)?(\d+)(?:(?:\.\.|-)(?:(?:([A-Z]{2})-)?(P)?)(\d+))?$")
+MAX_SPANS = 200
+
+
+def parse_list(text):
+    """The items of a list of IDs typed in a search box, or None when ``text`` is not one (then it is an ordinary search).
+
+    Items are separated by commas or spaces. An item is a number (``12``), a full ID (``ST-12``, ``ST-P3``) or a range of either, written
+    with ``..`` or ``-`` (``3-5``, ``3..5``, ``ST-3..ST-5``, ``ST-3..5``, ``ST-3-5``). It is a list only with at least two items or a range:
+    a single number or ID stays an ordinary search. Bare numbers are read in the list's own type and collection."""
+    items = [t for t in re.split(r"[\s,;]+", (text or "").strip().upper()) if t]
+    if not items or len(items) > MAX_SPANS:
+        return None
+    spans, ranged = [], False
+    for item in items:
+        m = _SPAN.match(item)
+        if not m:
+            return None
+        prefix, p, low, prefix2, p2, high = m.groups()
+        if high is not None:
+            if (prefix2 and prefix2 != prefix) or (p2 and not p) or (prefix2 and bool(p2) != bool(p)) or (prefix2 and not prefix):
+                return None                                    # the two ends must name the same kind of ID: ST-3..ST-5, not ST-3..PL-5
+            ranged = True
+        low = int(low)
+        high = int(high) if high is not None else low
+        spans.append(IdSpan(prefix, p == "P", min(low, high), max(low, high)))
+    return spans if ranged or len(spans) > 1 else None
+
+
+def in_spans(rid, spans, prefixes):
+    """Whether the ID ``rid`` is one of ``spans`` (from ``parse_list``). ``prefixes``: the prefixes that name the list's type (its prefix
+    and former ones); an item written as a full ID must use one of them and name the same collection (lab or personal)."""
+    r = parse(rid)
+    if not r:
+        return False
+    return any(s.low <= r.number <= s.high and (s.prefix is None or (s.prefix in prefixes and s.personal == r.personal)) for s in spans)
+
+
 def make(prefix, number, personal=False, owner=None):
     """An ID. A personal one with an ``owner`` is a key (``ST-P17~U7F3K2QA``); without, the short form (``ST-P17``)."""
     return f"{prefix}-{'P' if personal else ''}{number}" + (f"~{owner}" if personal and owner else "")

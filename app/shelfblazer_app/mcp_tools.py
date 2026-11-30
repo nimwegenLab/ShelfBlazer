@@ -19,7 +19,7 @@ from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from shelfblazer import checks, fields as fieldrules, ids, perms, tableimport as ti
 from shelfblazer.auth import UID_IN_TEXT
 from shelfblazer.query import Query, select
-from shelfblazer.store import Conflict, Forbidden, NotFound, ValidationError
+from shelfblazer.store import Conflict, Forbidden, NotFound, ReadOnly, ValidationError
 
 SCOPES = ("member", "admin")          # a token's scope; an admin token may also use every member tool
 PAGE_MAX = 100                         # records in one answer
@@ -67,6 +67,8 @@ def tool(scope="member"):
                 raise ToolFailure(f"{e} not found") from None
             except Conflict as e:
                 raise ToolFailure(f"conflict: {e}. Read the record again with get_record and redo the change on the new version.") from None
+            except ReadOnly as e:
+                raise ToolFailure(f"{e}. Tell the person; do not retry until the maintenance has ended.") from None
             except Forbidden as e:
                 raise ToolFailure(str(e)) from None
             except ti.FileProblem as e:

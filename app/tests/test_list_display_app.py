@@ -19,6 +19,22 @@ class TestRowsPrefsStorageAndForm(Base):
             self.assertIn(needle, js)
         self.assertIn("tr[data-href]{cursor:pointer}", read("style.css"))
 
+    def test_a_list_of_ids_and_ranges_shows_exactly_those(self):
+        for i in range(6):
+            self.create("alice", name=f"strain {chr(97 + i)}")
+        c = self.client("alice")
+        for q in ("1, 3-5", "1 3..5", "ST-1, ST-3..ST-5"):
+            page = c.get("/t/strain", params={"q": q}).text
+            shown = [rid for rid in ("ST-1", "ST-2", "ST-3", "ST-4", "ST-5", "ST-6") if f'data-href="/r/{rid}"' in page]
+            self.assertEqual(shown, ["ST-1", "ST-3", "ST-4", "ST-5"], q)
+            self.assertNotIn("Also in collections", page)
+        self.assertIn('placeholder="Search this list, or IDs: 1, 3-5"', c.get("/t/strain").text)
+        self.create("alice", "plasmid", name="pX")
+        home = c.get("/", params={"q": "ST-1, ST-3..5, PL-1"}).text                              # the home search: full IDs, any type
+        self.assertEqual([rid for rid in ("ST-1", "ST-2", "ST-3", "ST-4", "ST-5", "ST-6", "PL-1") if f'data-href="/r/{rid}"' in home],
+                         ["ST-1", "ST-3", "ST-4", "ST-5", "PL-1"])
+
+
     def test_sort_and_view_are_remembered_per_type(self):
         for n in ("beta", "alpha", "gamma"):
             self.create("alice", name=n)

@@ -97,6 +97,10 @@ def register(app, c):
         return render(request, "home.html", q="", fuzzy=fuzzy != "0", counts=counts, mine_counts=mine_counts, n_types=len(types), n_records=sum(c[2] for c in counts), example=example,
                       activity=activity, days=days, n_events=len(activity))
 
+    def id_list(q):
+        """Whether a list's search is a list of IDs or ranges (it then means this collection's numbers, not the personal ones)."""
+        return record_ids.parse_list(q) is not None
+
     def seq_field(slug):
         return sequence_field(store, slug)
 
@@ -177,7 +181,7 @@ def register(app, c):
                       coll=coll, title=schema["name"] + "s" if coll == "lab" else collection_title(schema, owner, coll == "mine"),
                       can_add=perms.can_create_personal(u, schema) if coll == "mine" else store.can_create(u, slug) if coll == "lab" else False,
                       shared=Users.collection_visible(u, slug), others=others_collections(slug, u) if coll == "mine" else [],
-                      elsewhere=personal_hits(slug, q, u) if coll == "lab" and q.strip() and not seq_on else [])
+                      elsewhere=personal_hits(slug, q, u) if coll == "lab" and q.strip() and not seq_on and not id_list(q) else [])
         if remember:
             prefs[slug] = eff
             resp.set_cookie(PREFS_COOKIE, quote(json.dumps(prefs, separators=(",", ":")), safe=""), max_age=365 * 24 * 3600,

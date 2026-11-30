@@ -5,6 +5,7 @@
     shelfblazer import-users       # account stubs from <home>/import_out/users_stubs.yaml into <home>/instance
     shelfblazer set-password admin
     shelfblazer set-passphrase
+    shelfblazer maintenance on "cleaning up the records, until 3 pm"   # read-only for everyone but administrators; off: back to normal
     shelfblazer run --port 8000
     shelfblazer drop-field document category --yes     # maintenance: remove a field everywhere (one commit)
     shelfblazer rename-prefix strain BS --yes          # maintenance: new ID prefix for a type, ST-12 -> BS-12 (one commit; without --yes a preview)
@@ -211,6 +212,18 @@ def cmd_set_passphrase(a):
     print("sign-up passphrase " + ("updated" if phrase else "disabled"))
 
 
+def cmd_maintenance(a):
+    from shelfblazer import readonly
+    if a.action == "on":
+        readonly.switch_on(a.instance, " ".join(a.message))
+        print("maintenance mode on: only administrators can change records (the running server sees it at once)")
+    elif a.action == "off":
+        print("maintenance mode " + ("off" if readonly.switch_off(a.instance) else "was already off"))
+    else:
+        mode = readonly.read(a.instance)
+        print(f"maintenance mode on since {mode['since']}" + (f": {mode['message']}" if mode["message"] else "") if mode else "maintenance mode off")
+
+
 def cmd_drop_field(a):
     from shelfblazer.store import Store, StoreError
     store = Store(a.data)
@@ -349,6 +362,9 @@ def main(argv=None):
     s.set_defaults(f=cmd_import_users)
     s = sub.add_parser("set-password"); s.add_argument("username"); s.set_defaults(f=cmd_set_password)
     s = sub.add_parser("set-passphrase"); s.set_defaults(f=cmd_set_passphrase)
+    s = sub.add_parser("maintenance", help="read-only maintenance mode: only administrators change records; everyone else can search and read")
+    s.add_argument("action", choices=("on", "off", "status")); s.add_argument("message", nargs="*", help="what people see (with on)")
+    s.set_defaults(f=cmd_maintenance)
     s = sub.add_parser("erase-user", help="remove a person for good (right to erasure); records keep their user ID only")
     s.add_argument("username"); s.add_argument("--data"); s.add_argument("--yes", action="store_true")
     s.add_argument("--leave-personal", action="store_true", help="erase even if the person still has personal records (they stay, visible to administrators only)")

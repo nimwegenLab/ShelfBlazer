@@ -75,5 +75,37 @@ class OneCopy(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+class IdLists(unittest.TestCase):
+    """A list of IDs or ranges typed in a list's search box (``parse_list``, ``in_spans``)."""
+
+    def spans(self, text):
+        got = ids.parse_list(text)
+        return None if got is None else [tuple(s) for s in got]
+
+    def test_numbers_and_ranges(self):
+        self.assertEqual(self.spans("1,3,4"), [(None, False, 1, 1), (None, False, 3, 3), (None, False, 4, 4)])
+        self.assertEqual(self.spans("1, 3-5"), [(None, False, 1, 1), (None, False, 3, 5)])
+        self.assertEqual(self.spans("1 3..5"), [(None, False, 1, 1), (None, False, 3, 5)])
+        self.assertEqual(self.spans("5-3"), [(None, False, 3, 5)])                         # a reversed range is the same range
+
+    def test_full_ids_and_their_ranges(self):
+        for text in ("st-3..st-5", "ST-3..5", "ST-3-5", "ST-3-ST-5"):
+            self.assertEqual(self.spans(text), [("ST", False, 3, 5)], text)
+        self.assertEqual(self.spans("ST-1, ST-P2..P4"), [("ST", False, 1, 1), ("ST", True, 2, 4)])
+
+    def test_a_single_number_or_id_and_words_stay_an_ordinary_search(self):
+        for text in ("", "12", "ST-12", "ST-P3", "lacZ", "1, lacZ", "ST-3..PL-5", "ST-3..P5", "1.5", "3-"):
+            self.assertIsNone(ids.parse_list(text), text)
+
+    def test_matching(self):
+        spans = ids.parse_list("1, 3-5, ST-P2")
+        self.assertTrue(ids.in_spans("ST-4", spans, {"ST"}))
+        self.assertFalse(ids.in_spans("ST-2", spans, {"ST"}))
+        self.assertTrue(ids.in_spans("ST-P2~U1234567", spans, {"ST"}))
+        self.assertFalse(ids.in_spans("ST-P2~U1234567", ids.parse_list("ST-1..ST-3"), {"ST"}))   # a lab range is not the personal records
+        self.assertTrue(ids.in_spans("BS-4", ids.parse_list("ST-3..ST-5"), {"BS", "ST"}))         # a former prefix still names the type
+        self.assertFalse(ids.in_spans("ST-4", ids.parse_list("PL-3..PL-5"), {"ST"}))              # another type's prefix finds nothing
+
+
 if __name__ == "__main__":
     unittest.main()

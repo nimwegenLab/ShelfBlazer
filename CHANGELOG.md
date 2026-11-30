@@ -9,6 +9,22 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-30
+
+### Added
+- **Read-only maintenance mode** for administrators (Users page, or `shelfblazer maintenance on "message"` / `off`): everyone else can search and read and sees the message on every page; the forms (new, edit, import, bulk, move, scan link) show it instead of opening, so nothing typed is lost, and every change, the AI assistant's included, is refused by the store. Administrators work normally. The switch is a file in `instance/`, not in the data repository.
+- **Lists of IDs in a list's search:** numbers separated by commas or spaces and ranges (`1, 3-5`, `1 3..5`) show exactly those entries of the list's type and collection, in ID order; full IDs work too (`ST-1, ST-3..ST-5`, `ST-3..5`, a former prefix included). The home search takes full IDs and ranges of any type (`ST-1, PL-3..PL-5`). A single number or ID searches as before.
+- **App icon:** five tubes on a shelf, used as the browser tab icon and, with a web app manifest, as the home-screen icon on phones (iPhone and iPad *Add to Home Screen*, Android *Install app*). The page opens full screen, without the browser bars, and is labelled *ShelfBlazer*.
+- `deploy/backup-archive.sh` can write the encrypted archive to stdout (`DEST` `-`), and the new `deploy/pull-archive.sh` fetches it over ssh from another machine, keeps it under a dated name and applies the retention. The server then stores nothing and holds no credentials for the backup machine.
+
+### Changed
+- **Scanning keeps the reference, not the lot.** A catalog number that ends with the pack size, as Sigma-Aldrich prints it (`A8626-1G`), is read as its product number (`A8626`): a package of another size opens the same entry (also one that still carries `A8626-1G`), a new entry gets the product number, and adding it to an entry replaces the sized code. A GS1 code holding only a lot and a serial (on some tip boxes) is shown as the lot and never ticked or filled in; a plain code equal to the lot of a GS1 code on the same label is shown as that lot; codes longer than 20 characters are no longer ticked. The product number of an HIBC code is kept (`+EGBD6550909/$$…` gives `655090`), so it finds an entry by its REF; GS1 element 91 counts only when there is no GTIN.
+- **The entry tells the reference from the lot**, whoever made the product. When codes are added to an existing entry (from a scan, or with *Scan* in its form), a code the entry already holds in a text field (catalog or seller ref., barcodes) is ticked as a product code, one in a field named lot or batch is shown as the lot, and once one code of the label is on the entry, the codes it lacks are shown as probably the lot and left unticked.
+- Phones and tablets no longer show the line suggesting the AI assistant on the new-record form, and the assistant's page says there that the setup needs a computer (it runs in Claude Code). The menu entry and the Help page are the same everywhere.
+
+### Upgrading
+- No change to records, type definitions or accounts. Rebuild or pull the image (it adds the app icon files). The maintenance mode is off until an administrator switches it on.
+
 ## [0.4.1] - 2026-11-26
 
 ### Added

@@ -19,3 +19,7 @@ deploy/out/
 # Personal and system files
 .claude/settings.local.json
 .DS_Store
+
+# Strain curation: review sheets and exports hold the lab's records; only the rules and the script are kept
+private/planning/curation/*.xlsx
+private/planning/curation/*.json

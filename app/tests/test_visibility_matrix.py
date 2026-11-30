@@ -23,7 +23,7 @@ EXEMPT = {
     "/me/password": "no records", "/me/assistant": "no records (the person's own tokens)", "/look": "no records", "/appearance": "no records",
     "/admin/users": "administrators, who see everything", "/admin/users/{username}/entries": "administrators",
     "/admin/users/create": "administrators", "/admin/users/{username}/update": "administrators",
-    "/admin/users/{username}/reset-link": "administrators", "/admin/passphrase": "administrators",
+    "/admin/users/{username}/reset-link": "administrators", "/admin/passphrase": "administrators", "/admin/maintenance": "administrators",
     "/admin/types": "administrators", "/admin/types/new": "administrators", "/admin/types/{slug}": "administrators",
     "/admin/types/{slug}/order": "administrators", "/admin/types/{slug}/settings": "administrators",
     "/admin/types/{slug}/fields/add": "administrators", "/admin/types/{slug}/fields/{key}/update": "administrators",

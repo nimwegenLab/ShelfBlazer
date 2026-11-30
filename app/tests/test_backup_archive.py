@@ -3,7 +3,7 @@ Needs git, tar and gpg; the attachment checks need git-lfs."""
 import datetime, os, pathlib, shutil, subprocess, tempfile, unittest
 
 DEPLOY = pathlib.Path(__file__).resolve().parents[2] / "deploy"
-BACKUP, RESTORE = DEPLOY / "backup-archive.sh", DEPLOY / "restore-archive.sh"
+BACKUP, RESTORE, PULL = DEPLOY / "backup-archive.sh", DEPLOY / "restore-archive.sh", DEPLOY / "pull-archive.sh"
 MARKER = b"SECRET-MARKER-4711"
 RECIPIENT = "backup-test@example.invalid"
 GIT_ENV = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t", GIT_TERMINAL_PROMPT="0")
@@ -131,6 +131,54 @@ class ArchiveTests(unittest.TestCase):
     def test_a_failing_remote_is_reported(self):
         r = self.backup_to("localhost:/nonexistent-dir/x", RSYNC_RSH="false")
         self.assertNotEqual(r.returncode, 0)
+
+    def fake_ssh(self):
+        # a stand-in for ssh: drops the host name, then runs the command given, or the one the "server" forces (FORCED)
+        fake = self.root / "fakessh"
+        fake.write_text('#!/bin/sh\nshift\nexec sh -c "${FORCED:-$*}"\n')
+        fake.chmod(0o755)
+        return str(fake)
+
+    def pull(self, dest, **extra):
+        env = {**self.env, "PULL_SSH": self.fake_ssh(), **extra}
+        return subprocess.run(["bash", str(PULL), "somehost", str(dest)], capture_output=True, text=True, env=env)
+
+    def test_stdout_mode_streams_nothing_but_a_restorable_archive(self):
+        env = {**self.env, "GPG_RECIPIENT": RECIPIENT}
+        r = subprocess.run(["bash", str(BACKUP), str(self.home), "-"], capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(MARKER, r.stdout)
+        archive = self.root / "streamed.tar.gz.gpg"
+        archive.write_bytes(r.stdout)
+        restored = self.root / "restored"
+        r = subprocess.run(["bash", str(RESTORE), str(archive), str(restored)], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)                                       # stdout held the archive and no stray text
+        self.assertEqual((restored / "instance" / "secret.key").read_bytes(), MARKER)
+        self.assertEqual((restored / "data" / "a.md").read_text(), "two\n")
+
+    def test_pull_saves_the_archive_a_forced_command_produces_and_prunes(self):
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        old = today - datetime.timedelta(days=45)
+        if old.day == 1:
+            old -= datetime.timedelta(days=1)
+        self.dest.mkdir()
+        (self.dest / f"shelfblazer-{old}.tar.gz.gpg").write_bytes(b"x")
+        forced = f"GPG_RECIPIENT={RECIPIENT} GNUPGHOME={self.gnupg} bash {BACKUP} {self.home} -"
+        r = self.pull(self.dest, FORCED=forced)                                           # no PULL_COMMAND: the server decides
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.archives(), [f"shelfblazer-{today}.tar.gz.gpg"])
+        self.assertTrue((self.dest / "last-archive").exists())
+        (archive,) = list(self.dest.glob("shelfblazer-*.tar.gz.gpg"))
+        restored = self.root / "restored"
+        r = subprocess.run(["bash", str(RESTORE), str(archive), str(restored)], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((restored / "instance" / "secret.key").read_bytes(), MARKER)
+
+    def test_pull_keeps_nothing_from_a_failed_or_empty_transfer(self):
+        self.assertNotEqual(self.pull(self.dest, FORCED="echo partial; exit 3").returncode, 0)   # ssh/command failure
+        self.assertNotEqual(self.pull(self.dest, FORCED="true").returncode, 0)                     # login refused / nothing sent
+        self.assertEqual(self.archives(), [])
+        self.assertEqual([p.name for p in self.dest.iterdir()], [])                                # no partial file left behind
 
     def test_refuses_without_a_usable_recipient(self):
         r = subprocess.run(["bash", str(BACKUP), str(self.home), str(self.dest)], capture_output=True, text=True, env=self.env)

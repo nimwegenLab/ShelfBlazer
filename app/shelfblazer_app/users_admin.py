@@ -1,9 +1,9 @@
 """User administration (admins only): the users table, one person's entries, create and update accounts, set-password links,
-the sign-up passphrase."""
+the sign-up passphrase, the read-only maintenance mode."""
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from shelfblazer import ids
+from shelfblazer import ids, readonly
 
 ENTRIES_PER_TYPE = 50   # rows per type on a person's entries page; the heading links to the full, filterable list
 
@@ -82,6 +82,20 @@ def register(app, c):
         except KeyError:
             raise HTTPException(404, "unknown user")
         return render(request, "reset_link.html", target=username, link=str(request.base_url).rstrip("/") + f"/reset/{token}")
+
+    @app.post("/admin/maintenance")
+    async def admin_maintenance(request: Request):
+        """Switch the read-only maintenance mode on (or change its message) or off: only administrators change records while it is on."""
+        u = need_admin(request)
+        form = await request.form()
+        check_csrf(request, form)
+        if form.get("off"):
+            readonly.switch_off(c.instance_dir)
+            flash(request, "Maintenance mode off: everyone can save again.")
+        else:
+            readonly.switch_on(c.instance_dir, form.get("message") or "", u["uid"])
+            flash(request, "Maintenance mode on: only administrators can change records.")
+        return RedirectResponse("/admin/users#maintenance", 303)
 
     @app.post("/admin/passphrase")
     async def admin_passphrase(request: Request):

@@ -50,7 +50,16 @@ def select(store, index, viewer, query):
                 and in_collection_(r) and visible(r))
     text = query.text.strip()
     seq_key = sequence_field(store, query.type) if query.sequence and query.type else None
-    if text and seq_key:
+    spans = ids.parse_list(text) if text and not query.sequence else None
+    if spans and query.type is None and any(s.prefix is None for s in spans):
+        spans = None                                            # bare numbers need a type: across types only full IDs make a list
+    if spans:                                                   # a list of IDs or ranges ("1, 3-5", "ST-1, PL-3..PL-5"): exactly those, in ID order
+        def prefixes(slug):
+            schema = store.schemas.get(slug) or {}
+            return {schema.get("prefix")} | set(schema.get("former_prefixes", []))
+        recs = sorted((r for r in store.records.values() if in_scope(r) and ids.in_spans(r["id"], spans, prefixes(r["type"]))),
+                      key=lambda r: (r["type"], ids.sort_key(r)))
+    elif text and seq_key:
         recs = [r for r, _ in seqsearch.find([r for r in store.records.values() if in_scope(r)], seq_key, text, query.mismatches)]
     elif text:
         recs = [store.records[d["id"]] for d in index.search(text, include_archived=query.archived, type_slug=query.type, types=query.types,

@@ -72,6 +72,97 @@ class Classify(unittest.TestCase):
         self.assertEqual(scan.merged("a; b\nc", []), "a, b, c")
 
 
+class PackSizes(unittest.TestCase):
+    """A Sigma-Aldrich catalog number carries the pack size ("A8626-1G"): only the product number identifies the product."""
+
+    def test_the_pack_size_is_recognised_and_left_out(self):
+        for code, want in (("A8626-1G", ("A8626", "1G")), ("00160-50G", ("00160", "50G")), ("P4333-100ML", ("P4333", "100ML")),
+                           ("r7254-10ku", ("R7254", "10KU")), ("34860-2.5L-R", ("34860", "2.5L")), ("N3014-5VL", ("N3014", "5VL"))):
+            self.assertEqual(scan.pack(code), want, code)
+        for code in ("S1111-6701", "A-1234", "WXBB4218V", "BT1000.96", "AB-1G", "1-5G", "11668-019"):
+            self.assertIsNone(scan.pack(code), code)
+
+    def test_keys_prefill_and_classify_give_the_product_number(self):
+        self.assertEqual(scan.keys("A8626-1G"), ["A8626"])
+        self.assertEqual(scan.keys("(01)04061838642387(240)05670-25G(10)BCBM0311V"), ["04061838642387", "05670"])
+        self.assertEqual(scan.prefill(["A8626-1G", "A8626-5G"]), "A8626")
+        code, product, what = scan.classify("A8626-1G")[0]
+        self.assertEqual((code, product), ("A8626", True))
+        self.assertIn("pack size 1G left out", what)
+        self.assertEqual([(x["code"], x["keep"]) for x in scan.candidates(["A8626-1G", "WXBB4218V"])], [("A8626", True), ("WXBB4218V", False)])
+
+    def test_another_pack_size_finds_the_entry(self):
+        s = FakeStore([rec("CH-1", barcodes="A8626-1G"), rec("CH-2", n=2, ref="05670"), rec("CH-3", n=3, ref="A86261")])
+        found = lambda code: [r["id"] for r in scan.find(s, None, [code])]
+        self.assertEqual(found("A8626-5G"), ["CH-1"])                  # the entry carries another size: same product
+        self.assertEqual(found("A8626"), ["CH-1"])
+        self.assertEqual(found("05670-25G"), ["CH-2"])
+        self.assertEqual(found("A8626-1"), ["CH-3"])                   # no unit: an ordinary code, not a pack size
+
+    def test_the_product_number_replaces_the_code_with_a_pack_size(self):
+        self.assertEqual(scan.merged("4038917133913, A8626-1G", ["A8626"]), "4038917133913, A8626")
+        self.assertEqual(scan.replaced("4038917133913, A8626-1G", ["A8626"]), ["A8626-1G"])
+        self.assertEqual(scan.merged("A8626-1G", ["A8626-5G"]), "A8626-1G, A8626-5G")      # typed by hand: kept as it is
+        self.assertEqual(scan.replaced("B1234-1G", ["A8626"]), [])
+
+
+class ConsumableLabels(unittest.TestCase):
+    """Codes read from real consumable boxes: the product code is ticked, the lot never, whatever code it hides in."""
+
+    def kinds(self, *codes):
+        return [(x["code"], x["kind"], x["keep"]) for x in scan.candidates(codes)]
+
+    def test_a_gs1_code_with_only_a_lot_and_a_serial_is_the_lot(self):
+        starlab = ("909102011560KA2011910000003000000001", "(10)000000000000P142476I(21)0000000000", "S1111-6701")
+        self.assertEqual(self.kinds(*starlab), [("909102011560KA2011910000003000000001", "long", False), ("P142476I", "lot", False),
+                                                ("S1111-6701", "unsure", True)])              # no certain product code: the possible REF is ticked
+        self.assertEqual(scan.keys(starlab[1]), [])
+        self.assertEqual(scan.prefill(starlab), "S1111-6701")
+
+    def test_the_product_number_of_an_hibc_code(self):
+        greiner = ("2367292", "+EGBD6550909/$$9000323260619E220734K$", "4039943019035")
+        self.assertEqual(self.kinds(*greiner), [("2367292", "unsure", False), ("655090", "product", True), ("4039943019035", "product", True)])
+        self.assertEqual(scan.keys(greiner[1]), ["655090"])
+        self.assertEqual(scan.classify("+H284022491563I")[0][:2], ("02249156", True))          # Eppendorf: labeler H284, unit 3, check I
+
+    def test_a_plain_code_equal_to_the_lot_of_a_gs1_code_is_that_lot(self):
+        millipore = ("MSGVS2210", "(01)04053252315893(10)R0EB68125(240)MSGVS2210(422)372", "R0EB68125")
+        self.assertEqual(self.kinds(*millipore), [("MSGVS2210", "product", True), ("04053252315893", "product", True), ("R0EB68125", "lot", False)])
+        self.assertEqual(scan.prefill(millipore), "MSGVS2210, 04053252315893")
+
+    def test_element_91_beside_a_gtin_is_not_a_product_number(self):
+        self.assertEqual(scan.keys("(01)04038917338608(17)291130(91)241128002109210407(10)4024821"), ["04038917338608"])   # Sarstedt
+        self.assertEqual(scan.keys("(91)R1057(10)211479(17)231124"), ["R1057"])                                            # Zymo
+
+    def test_finding_by_the_product_number_of_an_hibc_code(self):
+        s = FakeStore([rec("CS-1", ref="655090")])
+        self.assertEqual([r["id"] for r in scan.find(s, None, ["+EGBD6550909/$$9000323260619E220734K$"])], ["CS-1"])
+
+
+class WhatTheEntryHolds(unittest.TestCase):
+    """For an entry already there, its own fields tell a REF from a lot, whoever made the product."""
+    SCHEMA = {"fields": [{"key": "name", "label": "Name", "type": "text"}, {"key": "catalog_no", "label": "Manufacturer ref.", "type": "text"},
+                         {"key": "barcodes", "label": "Barcodes", "type": "text"}, {"key": "seller_ref", "label": "Seller ref.", "type": "text"},
+                         {"key": "batch", "label": "Batch", "type": "text"}, {"key": "notes", "label": "Notes", "type": "longtext"}]}
+
+    def kinds(self, codes, **fields):
+        known = scan.known_codes({"fields": fields}, self.SCHEMA)
+        return [(x["code"], x["kind"], x["keep"]) for x in scan.candidates(codes, known)]
+
+    def test_known_codes_by_field(self):
+        known = scan.known_codes({"fields": {"name": "A8626", "catalog_no": "A8626-1G", "batch": "WXBB4218V", "notes": "BT1000.96"}}, self.SCHEMA)
+        self.assertEqual(known, {"a86261g": ("product", "Manufacturer ref."), "a8626": ("product", "Manufacturer ref."), "wxbb4218v": ("lot", "Batch")})
+
+    def test_a_code_in_a_ref_field_is_the_product_and_in_a_lot_field_the_lot(self):
+        self.assertEqual(self.kinds(["S1111-6701", "P142476I"], seller_ref="S1111-6701"), [("S1111-6701", "product", True), ("P142476I", "lot", False)])
+        self.assertEqual(self.kinds(["211479", "R1057"], batch="211479"), [("211479", "lot", False), ("R1057", "unsure", True)])
+
+    def test_a_second_package_the_codes_the_entry_lacks_are_lots(self):
+        self.assertEqual(self.kinds(["(37)17", "(99)025224"], catalog_no="3717"), [("3717", "product", True), ("99025224", "lot", False)])   # Integra
+        self.assertEqual(self.kinds(["A8626-5G", "XYZB1234V"], seller_ref="A8626"), [("A8626", "product", True), ("XYZB1234V", "lot", False)])
+        self.assertEqual(self.kinds(["243903", "BT1000.96"]), [("243903", "unsure", True), ("BT1000.96", "unsure", True)])          # nothing known yet
+
+
 class FakeStore:
     schemas = {"item": {"scan_fields": ["barcodes", "ref"]}, "plain": {}, "bad": {"scan_fields": "barcodes"}}
 
@@ -292,7 +383,7 @@ class LinkToExisting(Base):
         self.assertIn(f'href="/r/{self.tubes}"', page)
         self.assertIn("PCR tubes", page)
         self.assertIn('value="04022495251879" checked', page)
-        self.assertRegex(page, r'value="25N03C8"> <code>25N03C8</code> <span class="muted small">a REF or a lot number\?')
+        self.assertIn('value="25N03C8"> <code>25N03C8</code> <span class="muted small">lot number: the same as in the other code', page)   # the lot of the GS1 code
         self.assertIn("into <b>Barcodes</b>", page)
 
     def test_saving_adds_the_code_in_one_commit_and_the_next_scan_opens_the_entry(self):
@@ -302,6 +393,22 @@ class LinkToExisting(Base):
         self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), f"{self.tubes}: barcode added from a scan by {self.alice['uid']}")
         self.assertIn("Barcode 04022495251879 added to", self.c.get(f"/r/{self.tubes}").text)
         self.assertEqual(self.c.get("/scan", params={"c": self.NEW}).headers["location"], f"/r/{self.tubes}")
+
+    def test_a_sigma_label_opens_the_entry_of_another_size_and_its_product_number_replaces_the_sized_code(self):
+        adenine = self.store.create("consumable", self.alice, "Adenine", {"barcodes": "A8626-1G"})
+        self.assertEqual(self.c.get("/scan", params={"c": "A8626-5G"}).headers["location"], f"/r/{adenine}")
+        page = self.link(adenine, "A8626-1G", "WXBB4218V").text
+        self.assertRegex(page, r'value="A8626" checked> <code>A8626</code> <span class="muted small">product number; pack size 1G left out')
+        self.assertIn('value="WXBB4218V"> <code>', page)                                    # the lot number: unticked
+        self.post(self.c, "/scan/link", {"rid": adenine, "code": ["A8626"]})
+        self.assertEqual(self.store.records[adenine]["fields"]["barcodes"], "A8626")
+        self.assertIn(f'Barcode A8626 added to <code class="rid">{adenine}</code>, in place of A8626-1G.', self.c.get(f"/r/{adenine}").text)
+
+    def test_a_second_package_the_code_the_entry_lacks_is_probably_the_lot(self):
+        self.store.set_field(self.tubes, self.alice, "catalog_no", "72.737.002", "catalog no.")
+        page = self.link(self.tubes, "72.737.002", "1083421").text
+        self.assertIn('value="72.737.002" disabled> <code>72.737.002</code> <span class="muted small">already on this entry', page)
+        self.assertIn('value="1083421"> <code>1083421</code> <span class="muted small">probably the lot', page)
 
     def test_a_code_the_entry_already_carries_is_not_added_twice(self):
         page = self.link(self.tubes, "04038917133913").text

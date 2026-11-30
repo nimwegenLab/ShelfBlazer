@@ -6,7 +6,7 @@ from urllib.parse import quote
 from fastapi import HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from shelfblazer.store import Conflict, Forbidden, NotFound
+from shelfblazer.store import Conflict, Forbidden, NotFound, ReadOnly
 from .files import MAX_REQUEST_BYTES
 
 # Request bodies: forms that may carry files (only after sign-in) get the upload cap, everything else a small one.
@@ -85,6 +85,10 @@ def add_error_pages(app, render):
     @app.exception_handler(HTTPException)
     async def _http_exc(request, exc):
         return render(request, "error.html", status=exc.status_code, code=exc.status_code, message=str(exc.detail))
+
+    @app.exception_handler(ReadOnly)
+    async def _read_only(request, exc):
+        return render(request, "error.html", status=503, code="Read-only", message=str(exc))
 
     @app.exception_handler(Forbidden)
     async def _forbidden(request, exc):

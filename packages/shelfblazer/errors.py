@@ -10,6 +10,14 @@ class NotFound(StoreError):
 class Forbidden(StoreError):
     pass
 
+class ReadOnly(Forbidden):
+    """The read-only maintenance mode is on (readonly.py): only administrators change records. ``message``: what the administrator
+    wrote when switching it on (may be empty)."""
+    def __init__(self, message=""):
+        self.message = message
+        super().__init__("ShelfBlazer is read-only for maintenance" + (f" ({message})" if message else "")
+                         + ": you can search and read, but nothing can be saved until it ends")
+
 class Conflict(StoreError):
     pass
 

@@ -153,7 +153,7 @@ table.kv tr:last-child th,table.kv tr:last-child td{border-bottom:0}
 .callout{background:var(--warn);color:var(--warnfg);padding:8px 12px;border-radius:6px}
 .checkpanel{background:var(--warn);color:var(--warnfg);padding:10px 12px;border-radius:6px;margin:0 0 12px}.checkpanel h2{margin:0 0 6px;font-size:14px}.checkpanel ul{margin:0 0 8px;padding-left:18px}.checkpanel li{margin:3px 0}.checkpanel .actions{margin:6px 0 0}.checkpanel .muted{color:inherit;opacity:.8}.checkpanel .apply{margin-left:6px}
 .callout blockquote{margin:8px 0 2px;padding:2px 0 2px 10px;border-left:3px solid currentColor;opacity:.85}
-.flash{padding:8px 12px;border-radius:6px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);border-left:2px solid var(--c,var(--line-strong))}.flash.err{background:var(--warn);color:var(--warnfg);border-left-color:var(--danger)}
+.flash{padding:8px 12px;border-radius:6px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);border-left:2px solid var(--c,var(--line-strong))}.flash.readonly{background:var(--warn);color:var(--warnfg);border-left-color:var(--warnfg)}.flash.readonly a{color:inherit;text-decoration:underline}.flash.err{background:var(--warn);color:var(--warnfg);border-left-color:var(--danger)}
 pre.seq{white-space:pre-wrap;word-break:break-all;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;max-height:20rem;overflow:auto}
 ul.refs{columns:2;margin:4px 0}.hist{font-size:12px;color:var(--muted)}details summary{cursor:pointer}
 
@@ -338,3 +338,7 @@ ul.timeline .ago{flex:none;margin-left:auto;color:var(--muted);white-space:nowra
 .navhead:first-child{margin-top:0}
 .band{margin:0 0 12px}.band .btn{margin-left:8px}.collnote{margin:-4px 0 10px}.elsewhere{margin:10px 0}.collpick{border:0;padding:0;margin:0 0 12px}.collpick legend{padding:0;font-size:13px;color:var(--muted)}
 .checkpanel .badge{background:var(--card);color:var(--fg)}
+/* The AI assistant runs on a computer (Claude Code). On touch-only devices (phones, tablets) the hints to use it (new-record form) are
+   hidden, and its page says that the setup needs a computer. Last in the file, so that no earlier rule overrides it */
+.phoneonly{display:none}
+@media (hover:none) and (pointer:coarse){.aihint{display:none}.phoneonly{display:block}}

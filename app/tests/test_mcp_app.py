@@ -5,7 +5,7 @@ from unittest import mock
 
 from starlette.testclient import TestClient
 
-from test_app import Base, PW
+from test_app import Base, PW, read
 from shelfblazer.auth import MAX_TOKENS
 from shelfblazer_app import mcp_tools
 
@@ -181,6 +181,10 @@ class TestEndpoint(McpBase):
         self.assertIn("Connect AI assistant", home)
         self.assertIn("Describe them to your AI assistant", c.get("/t/strain/new").text)
         self.assertNotIn("Describe them to your AI assistant", c.get(f"/r/{self.create('alice')}/edit").text)    # new records only
+        self.assertIn('<p class="muted small aihint">Many at once', c.get("/t/strain/new").text)
+        css = read("style.css")                                                         # not on phones and tablets; last, so nothing overrides it
+        self.assertTrue(css.rstrip().endswith(".phoneonly{display:none}\n@media (hover:none) and (pointer:coarse){.aihint{display:none}.phoneonly{display:block}}"))
+        self.assertIn('<div class="infobox phoneonly"><p><strong>Set it up on a computer.</strong>', c.get("/me/assistant").text)
         self.users.create_token("alice", "laptop")
         home = c.get("/").text
         self.assertIn('</svg>AI assistant</a>', home)                                    # set up: the same page, shorter label

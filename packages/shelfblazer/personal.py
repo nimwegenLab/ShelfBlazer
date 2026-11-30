@@ -109,6 +109,7 @@ def plan_move(store, actor, rids, relink=None):
 def apply_move(store, actor, rids, relink=None):
     """Move the records (and the personal records they link to) to the lab collection in one commit, as ``plan_move`` describes.
     Returns {old ID: new ID}. Raises ValidationError when the plan has problems."""
+    store._writable(actor)
     with store._write_lock():
         plan = plan_move(store, actor, rids, relink)
         if plan["problems"]:
@@ -157,6 +158,7 @@ def undo_move(store, actor, sha):
         raise Forbidden("only an administrator can undo a move to the lab collection")
     if not re.fullmatch(r"[0-9a-f]{7,40}", sha or ""):
         raise ValidationError({"undo": "bad commit id"})
+    store._writable(actor)
     with store._write_lock():
         r = store.run_git("log", "-1", "--format=%H%x09%s", sha)
         if r.returncode != 0 or not r.stdout.strip():

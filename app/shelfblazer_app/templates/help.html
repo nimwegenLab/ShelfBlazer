@@ -28,6 +28,7 @@
 <ul>
 <li><strong>Home:</strong> one search over every type: type words, part of a name, or an ID. Results are grouped by type; the tiles show each type’s size and a <strong>+</strong> to add.</li>
 <li><strong>Lists:</strong> search, sort by column title, filter by <em>owner</em> or <em>archived</em>, <strong>Table</strong> or <strong>Cards</strong>. The address holds your search and sort: bookmark or share it.</li>
+<li><strong>Several IDs:</strong> in a list, type numbers separated by commas, and ranges with a hyphen: <code>1, 3-5</code> shows exactly those entries. Full IDs work too: <code>{{ ex.prefix }}-1, {{ ex.prefix }}-3..{{ ex.prefix }}-5</code>, and on Home, full IDs of any type.</li>
 <li>All words must match. Tick <strong>fuzzy</strong> for near spellings (only when there are few results, never for IDs). Archived entries are left out unless you tick <em>archived</em>.</li>
 <li><strong>Notes:</strong> only their beginning is searched; put searchable words in the name and fields.</li>
 {% if mcp_enabled %}<li><strong>Your AI assistant</strong> can search too, in plain words: <a href="#assistant">see below</a>.</li>{% endif %}
@@ -82,7 +83,7 @@
 <li><strong>Import it back</strong> with <em>Import…</em>: match the columns and read the preview. A row with an ID updates that entry (only if you may edit it); a row without one creates a new entry; an empty cell leaves the field alone. One bad row stops everything; the import is one commit, with Undo.</li>
 </ol>
 {% if can_scan %}<h3 id="scan">Scanning barcodes</h3>
-<p><strong>Scan</strong> (sidebar; on phones, beside the menu) reads a code with the camera or a USB reader and opens the entry that carries it. For an unknown code you can add a new product with the code filled in, or add the code to an existing entry (same product, new package). Lot numbers start unticked. In a form, <strong>Scan</strong> beside a code field adds a code.</p>{% endif %}
+<p><strong>Scan</strong> (sidebar; on phones, beside the menu) reads a code with the camera or a USB reader and opens the entry that carries it. For an unknown code you can add a new product with the code filled in, or add the code to an existing entry (same product, new package). Keep the codes that identify the product (the REF or catalog number, the barcode beside it) and leave out the lot: it changes with every package, so the next one would not be found. Lot numbers are never ticked, and a catalog number that ends with the pack size (<code>A8626-1G</code>) is kept without it (<code>A8626</code>), so that a package of another size opens the same entry. For an entry that is already there, its own fields help: a code it holds as a reference is ticked, and once one code of the label is on the entry, the others are marked as probably the lot. In a form, <strong>Scan</strong> beside a code field adds a code.</p>{% endif %}
 
 {% if personal %}<h2 class="part" id="personal">Your own collection</h2>
 <p>Where the lab allows it, you can keep <strong>your own</strong> items of a type, apart from the shared <strong>lab collection</strong> (<em>My collection</em> in the sidebar): work in progress, something you may not keep.</p>

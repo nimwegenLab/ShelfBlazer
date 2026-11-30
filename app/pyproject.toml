@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shelfblazer-app"
-version = "0.4.1"
+version = "0.4.2"
 description = "ShelfBlazer web app: FastAPI pages and the shelfblazer command line"
 requires-python = ">=3.10"
 license = {text = "AGPL-3.0-or-later"}
@@ -20,4 +20,4 @@ shelfblazer = "shelfblazer_app.cli:main"
 packages = ["shelfblazer_app"]
 
 [tool.setuptools.package-data]
-shelfblazer_app = ["templates/*.html", "static/*", "static/themes/*", "static/icons.svg", "static/LICENSE-fontawesome.txt", "static/vendor/zxing/*"]
+shelfblazer_app = ["templates/*.html", "static/*", "static/themes/*", "static/app-icon/*", "static/icons.svg", "static/LICENSE-fontawesome.txt", "static/vendor/zxing/*"]

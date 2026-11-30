@@ -8,7 +8,7 @@ import contextlib, datetime, fcntl, glob, json, logging, os, re, shutil, subproc
 from . import checks, fields as fieldrules, formula, history, ids, perms, schema_edit, uploads
 from . import ids as ids_mod                                                  # bulk_apply has a parameter called ids
 from .auth import UID_RE, Users                                            # a user ID; Users.collection_visible
-from .errors import Conflict, Forbidden, NotFound, StoreError, ValidationError
+from .errors import Conflict, Forbidden, NotFound, ReadOnly, StoreError, ValidationError
 from .fields import FIELD_DISPLAYS, FIELD_VALIDATORS, check_dna, normalize_dois
 from .recordfile import parse_record, read_json, serialize_record, unix_newlines, version_of, write_text
 
@@ -61,8 +61,15 @@ class Store:
         self._tlock = threading.RLock()
         self._lock_depth = 0
         self.on_change = []  # callbacks(record_id or None)
+        self.read_only = lambda: None  # the app sets it (readonly.read): a dict while only administrators may change records
         self.ensure_lfs()
         self.reload()
+
+    def _writable(self, actor):
+        """Refuse a change by anyone but an administrator while the read-only maintenance mode is on (``read_only``)."""
+        mode = self.read_only()
+        if mode is not None and not perms.is_admin(actor):
+            raise ReadOnly(mode.get("message") or "")
 
     # ---- changes made outside this process (maintenance commands, a restore, a manual commit)
     def _head_signature(self):
@@ -539,6 +546,7 @@ class Store:
     def add_place(self, name, actor):
         """The ID of the storage place with this name (case-insensitive), adding it to config/storage_places.yaml (one commit) if it is new.
         (Record forms add places together with the record instead: see ``additions`` in create and update.)"""
+        self._writable(actor)
         if not perms.can_read(actor):
             raise Forbidden("not allowed")
         name = " ".join((name or "").split())
@@ -581,6 +589,7 @@ class Store:
         """A new record (one commit), in the lab collection or, with ``personal``, in the actor's own collection.
         ``additions`` (field key -> typed name): new choice options and storage places from the form, saved in the same commit, and
         only if the record is valid."""
+        self._writable(actor)
         if type_slug not in self.schemas:
             raise NotFound(type_slug)
         if not perms.can_read(actor):
@@ -688,6 +697,7 @@ class Store:
     def update(self, rid, actor, name, raw_fields, notes, expected_version, owner=None, additions=None):
         """Save a record. ``owner`` (a user ID or username) hands the record to someone else in the same commit: administrators only.
         ``additions``: new options and places from the form, as in ``create``."""
+        self._writable(actor)
         with self._write_lock():
             cur = self._get_checked(rid, actor)
             if expected_version != cur["_version"]:
@@ -724,6 +734,7 @@ class Store:
         self.records[rid] = new
 
     def set_archived(self, rid, actor, flag):
+        self._writable(actor)
         with self._write_lock():
             cur = self._get_checked(rid, actor)
             if bool(cur["archived"]) == bool(flag):
@@ -737,6 +748,7 @@ class Store:
         """Change one field of one record as one commit with its own message (the scan page adds a barcode this way).
         Same checks as a form save: the record must exist, the actor may edit it, the value must be valid. Returns False when
         nothing changes."""
+        self._writable(actor)
         with self._write_lock():
             cur = self._get_checked(rid, actor)
             fields, errors = self.clean_fields(cur["type"], {key: raw}, existing=cur["fields"], viewer=actor, subject=self.subject_of(cur))
@@ -826,6 +838,7 @@ class Store:
 
         Raises uploads.UploadError (as ValidationError) for oversized, empty or program/script files. Returns the stored name.
         """
+        self._writable(actor)
         name = uploads.safe_name(filename)
         try:
             uploads.check(name, len(content))
@@ -869,6 +882,7 @@ class Store:
 
     def remove_attachment(self, rid, actor, name, field=None):
         """Delete one attached file and its entry in the record (one git commit; the file stays in git history)."""
+        self._writable(actor)
         with self._write_lock():
             rec = self._get_checked(rid, actor)
             field = self._file_field(rec, field)
@@ -907,6 +921,7 @@ class Store:
         skipped and reported (nothing half-applied). ``dry_run`` computes the same report without writing.
         Returns dict(changed, unchanged, skipped=[(id, reason)], errors={id: message}, sha, description).
         """
+        self._writable(actor)
         if type_slug not in self.schemas or not perms.can_read_type(actor, self.schemas[type_slug]):
             raise NotFound(type_slug)
         if action not in BULK_ACTIONS:
@@ -1013,6 +1028,7 @@ class Store:
         Rows that name an ID update that record, if the actor may change it. Every row is checked first, under the write lock; if any
         row has an error nothing is written.
         Returns the plan (tableimport.plan) plus ``sha`` (the commit, or None when nothing was written) and ``written`` (the IDs)."""
+        self._writable(actor)
         from . import tableimport
         if type_slug not in self.schemas:
             raise NotFound(type_slug)
@@ -1060,6 +1076,7 @@ class Store:
     def undo(self, actor, sha):
         """Revert a bulk commit (one git revert). Allowed for the person who made it and for admins; refused if later changes
         touch the same records (nothing is changed then) or if it was already undone."""
+        self._writable(actor)
         if not re.fullmatch(r"[0-9a-f]{7,40}", sha or ""):
             raise ValidationError({"undo": "bad commit id"})
         with self._write_lock():
