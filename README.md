@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/shelfblazer_app/static/app-icon/favicon.svg" alt="" width="128" height="128">
+<img src="app/shelfblazer_app/static/app-icon/logo.svg" alt="" width="128" height="128">
 
 # ShelfBlazer
 

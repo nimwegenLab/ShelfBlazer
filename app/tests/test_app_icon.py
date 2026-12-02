@@ -16,7 +16,9 @@ class TestAppIcon(Base):
     def test_every_page_links_the_icon_and_the_manifest(self):
         for page in (self.client().get("/login").text, self.client("alice").get("/").text):
             self.assertIn('<link rel="apple-touch-icon" href="/static/app-icon/apple-touch-icon.png">', page)
-            self.assertIn('<link rel="icon" href="/static/app-icon/favicon.svg" type="image/svg+xml">', page)
+            png = '<link rel="icon" href="/static/app-icon/favicon-32.png" sizes="32x32" type="image/png">'
+            svg = '<link rel="icon" href="/static/app-icon/favicon.svg" sizes="any" type="image/svg+xml">'
+            self.assertIn(png + svg, page)                  # the SVG last: browsers that can use it take it
             self.assertIn('<link rel="manifest" href="/static/app-icon/manifest.webmanifest">', page)
             self.assertIn('<meta name="apple-mobile-web-app-title" content="ShelfBlazer">', page)
 
@@ -26,6 +28,13 @@ class TestAppIcon(Base):
             r = anon.get(path)
             self.assertEqual(r.status_code, 200, path)
             self.assertGreater(len(r.content), 100, path)
+
+    def test_the_tab_icon_may_use_its_own_style_to_follow_day_and_night(self):
+        r = self.client().get("/static/app-icon/favicon.svg")
+        self.assertIn("prefers-color-scheme:dark", r.text)
+        self.assertEqual(r.headers["content-security-policy"], "default-src 'none'; style-src 'unsafe-inline'")
+        for path in ("/login", "/static/style.css", "/static/app-icon/icon.svg"):          # everything else stays strict
+            self.assertNotIn("unsafe-inline", self.client().get(path).headers["content-security-policy"], path)
 
     def test_the_manifest_points_at_real_icons_of_the_stated_size(self):
         r = self.client().get("/static/app-icon/manifest.webmanifest")

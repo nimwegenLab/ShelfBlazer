@@ -11,7 +11,9 @@ def write(path, text):
         fh.write(text)
 
 
-class TestCliPaths(unittest.TestCase):
+class CliBase(unittest.TestCase):
+    """A home folder with an importer's output to start from. No tests: a class that inherits tests runs them again."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = os.path.join(self.tmp.name, "home")
@@ -29,6 +31,8 @@ class TestCliPaths(unittest.TestCase):
             cli.main(list(argv))
         return out.getvalue()
 
+
+class TestCliPaths(CliBase):
     def test_home_option_derives_every_folder(self):
         self.run_cli("--home", self.home, "init-data")
         self.run_cli("--home", self.home, "import-users")
@@ -108,7 +112,7 @@ class TestDropFieldCommand(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("git-lfs"), "git-lfs is not installed")
-class TestLfsCommands(TestCliPaths):
+class TestLfsCommands(CliBase):
     """init-data puts attached files in Git LFS from the first commit; lfs-setup converts an existing repository."""
 
     def setUp(self):

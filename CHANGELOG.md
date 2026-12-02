@@ -9,6 +9,20 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-02
+
+### Changed
+- Someone else's personal ID is labelled with the owner's initials, `PL-P3[AG]`, instead of the full name, which is shown on hover. People who share initials get a longer form (`AGr`), or the full name if that is the same too.
+- The mark of a personal ID is a soft tint instead of a dashed outline.
+- Personal IDs in notes are marked too.
+- A simpler browser tab icon: the items on the shelf in one colour, dark or white to follow the browser's day or night setting.
+
+### Fixed
+- The browser tab icon could not follow day and night: the security policy blocked the style inside it.
+
+### Upgrading
+- No change to records, type definitions or accounts.
+
 ## [0.4.3] - 2026-12-02
 
 ### Added

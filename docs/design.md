@@ -461,8 +461,8 @@ code differ, the code and the decisions D42, D43 and D45 win; the text below kee
 - **The key.** Files, links, addresses and history need something unique, so the key of a personal item carries its owner's opaque user ID:
   `ST-P17~U7F3K2QA` (`data/strain/ST-P17~U7F3K2QA.md`, `data/files/ST-P17~U7F3K2QA/`, `/r/ST-P17~U7F3K2QA`, and in `fields` and `former_ids`).
   The user ID is already in every record (`created_by`), so no new personal data enters the repository. Lab IDs have no owner part.
-- **What people see and type: the short form.** `ST-P17` for your own, `ST-P17[Alice]` for someone else's. A short personal ID is read for
-- **Marked where shown:** an ID element holding a personal ID gets a dashed outline, a person icon and "In your collection" (or whose) on hover, because the `P` alone is easy to overlook.
+- **What people see and type: the short form.** `ST-P17` for your own, `ST-P17[AG]` (the owner's initials, longer when two people share them) for someone else's. A short personal ID is read for
+- **Marked where shown:** an ID element holding a personal ID gets a soft tint, a person icon and "In your collection" (or whose) on hover, because the `P` alone is easy to overlook.
   the person it is written by or for: typed in a link field or a note of a personal item, it means that item's owner's; typed in the search
   or the address bar, it means yours (and when you have none, the search lists everybody's `ST-P17`). Pages are written with keys, and one
   module (`idlabels.py`) turns the keys in the visible text of a finished page into labels; a test asserts no key is readable on any page.

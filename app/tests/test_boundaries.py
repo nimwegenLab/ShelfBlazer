@@ -6,12 +6,15 @@
 - In the web app, a feature (a module that registers pages or tools) imports the core and the shared helpers, not another feature.
   The exceptions of today are listed in ``FEATURE_LINKS``; a new link fails here until it is listed with its reason, and a link that
   is gone must be taken off the list.
+- In the tests, no class that holds tests is inherited from or imported by another file: its tests would run again. Shared set-up and
+  helpers go in a class without tests.
 
 Each failure message says which module and which import."""
 import ast, pathlib, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CORE, APP = ROOT / "packages" / "shelfblazer", ROOT / "app" / "shelfblazer_app"
+TEST_FOLDERS = (ROOT / "packages" / "tests", ROOT / "app" / "tests")
 
 WEB_LIBRARIES = {"fastapi", "starlette", "jinja2", "mcp", "uvicorn", "shelfblazer_app"}
 HELPERS = {"__init__", "views", "cells", "format", "idlabels"}         # shared by every page
@@ -116,6 +119,25 @@ class App(unittest.TestCase):
         bad = [f"{name}.py imports web" for name, path in modules(APP).items() if name not in ENTRY
                for m, _ in imports(path, "shelfblazer_app", "shelfblazer_app") if m == "shelfblazer_app.web"]
         self.assertEqual(bad, [])
+
+
+class TestFiles(unittest.TestCase):
+    def test_no_test_runs_twice(self):
+        trees = {name: ast.parse(path.read_text(encoding="utf-8")) for folder in TEST_FOLDERS for name, path in modules(folder).items()}
+        classes = {(name, n.name): n for name, tree in trees.items() for n in tree.body if isinstance(n, ast.ClassDef)}
+        imported = {(name, a.asname or a.name): (n.module, a.name) for name, tree in trees.items()
+                    for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
+
+        def bases(key):
+            return [(key[0], b.id) for b in classes[key].bases if isinstance(b, ast.Name)]
+
+        def has_tests(key):
+            key = imported.get(key, key)
+            return key in classes and (any(isinstance(f, ast.FunctionDef) and f.name.startswith("test_") for f in classes[key].body)
+                                       or any(has_tests(b) for b in bases(key)))
+        bad = [f"{name}.py: {cls} inherits the tests of {base}" for name, cls in classes for _, base in bases((name, cls)) if has_tests((name, base))]
+        bad += [f"{name}.py imports {cls}, which holds tests, from {module}.py" for (name, _), (module, cls) in imported.items() if has_tests((module, cls))]
+        self.assertEqual(bad, [], "these tests run again: move what is shared into a class without tests")
 
 
 if __name__ == "__main__":

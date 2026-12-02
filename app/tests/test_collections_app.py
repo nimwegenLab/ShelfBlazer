@@ -223,7 +223,7 @@ class Collections(Base):
 
 class PersonalNumbers(Base):
     """Each person counts their own personal records (design 17.2): Alice's ST-P1 and Bob's ST-P1 are different records. People see
-    ST-P1 (yours) or ST-P1[Bob B] (someone else's); the key with the owner is what addresses and links carry."""
+    ST-P1 (yours) or ST-P1[BB] (someone else's); the key with the owner is what addresses and links carry."""
 
     @staticmethod
     def text(r):
@@ -250,10 +250,10 @@ class PersonalNumbers(Base):
         self.assertIn(f'data-href="/r/{self.ka}"', mine)                                    # the row opens the key
         self.assertEqual(leaked_keys(mine), [])
         bobs = self.a.get(f"/t/strain?c={self.bob['uid']}").text
-        self.assertIn(">ST-P1[Bob B]<", bobs)
+        self.assertIn(">ST-P1[BB]<", bobs)
         self.assertEqual(leaked_keys(bobs), [])
-        self.assertIn(">ST-P1[Bob B]<", self.a.get("/?q=okapi").text)
-        self.assertIn(">ST-P1[Alice A]<", self.b.get("/?q=zebra").text)
+        self.assertIn(">ST-P1[BB]<", self.a.get("/?q=okapi").text)
+        self.assertIn(">ST-P1[AA]<", self.b.get("/?q=zebra").text)
 
     def test_no_page_shows_a_key(self):
         for c, path in [(self.a, "/"), (self.a, f"/r/{self.ka}"), (self.a, f"/r/{self.ka}/edit"), (self.a, f"/r/{self.kb}"), (self.b, f"/r/{self.ka}"),
@@ -276,8 +276,8 @@ class PersonalNumbers(Base):
         r = self.client("root").get("/r/ST-P1")                                              # nobody's: whose is it? the search lists both
         self.assertEqual(r.headers["location"], "/?q=ST-P1")
         page = self.text(self.client("root").get("/?q=ST-P1"))
-        self.assertIn(">ST-P1[Alice A]<", page)
-        self.assertIn(">ST-P1[Bob B]<", page)
+        self.assertIn(">ST-P1[AA]<", page)
+        self.assertIn(">ST-P1[BB]<", page)
 
     def test_the_id_jump_goes_to_your_own_record(self):
         r = self.a.get("/?q=ST-P1")
@@ -286,12 +286,12 @@ class PersonalNumbers(Base):
 
     def test_a_short_id_in_notes_links_to_the_owners_record_and_is_labelled_for_the_reader(self):
         own = self.text(self.a.get(f"/r/{self.ka}"))
-        self.assertIn(f'<a class="rid" href="/r/{self.ka}">ST-P1</a>', own)                  # Alice's note: her own
-        self.assertIn(f'<a class="rid" href="/r/{self.pa}">PL-P1</a>', own)
+        self.assertIn(f'<a class="rid personal" href="/r/{self.ka}" title="In your collection">ST-P1</a>', own)                  # Alice's note: her own
+        self.assertIn(f'<a class="rid personal" href="/r/{self.pa}" title="In your collection">PL-P1</a>', own)
         theirs = self.text(self.b.get(f"/r/{self.ka}"))
-        self.assertIn(f'<a class="rid" href="/r/{self.ka}">ST-P1[Alice A]</a>', theirs)      # Bob reads Alice's note: hers, so labelled
+        self.assertIn(f'<a class="rid personal" href="/r/{self.ka}" title="In Alice A\'s collection">ST-P1[AA]</a>', theirs)      # Bob reads Alice's note: hers, so labelled
         bobs_note = self.text(self.b.get(f"/r/{self.kb}"))
-        self.assertIn(f'<a class="rid" href="/r/{self.kb}">ST-P1</a>', bobs_note)
+        self.assertIn(f'<a class="rid personal" href="/r/{self.kb}" title="In your collection">ST-P1</a>', bobs_note)
 
     def test_a_short_id_typed_in_a_link_field_is_stored_as_the_key_and_the_picker_labels_it(self):
         st = self.store.create("strain", self.alice, "linker", {}, personal=True)
@@ -306,11 +306,11 @@ class PersonalNumbers(Base):
         api = self.a.get("/api/records", params={"ids": "PL-P1", "collection": "any"}).json()["results"]
         self.assertEqual([(d["id"], d["label"]) for d in api], [(self.pa, "PL-P1")])
         bobs = self.b.get("/api/records", params={"ids": self.ka, "collection": "any"}).json()["results"]
-        self.assertEqual([(d["id"], d["label"]) for d in bobs], [(self.ka, "ST-P1[Alice A]")])
+        self.assertEqual([(d["id"], d["label"]) for d in bobs], [(self.ka, "ST-P1[AA]")])
 
     def test_the_history_names_the_record_as_people_read_it(self):
         page = self.text(self.b.get(f"/r/{self.ka}"))
-        self.assertRegex(re.sub(r"<[^>]+>", " ", page), r"ST-P1\[Alice A\]\s*: create by Alice A")
+        self.assertRegex(re.sub(r"<[^>]+>", " ", page), r"ST-P1\[AA\]\s*: create by Alice A")
         self.assertNotIn(self.alice["uid"], re.sub(r'(href|data-href|value|action|data-owner)="[^"]*"', "", page))        # no user ID shows either
 
     def test_an_export_writes_your_own_ids_short_and_others_with_their_owner(self):

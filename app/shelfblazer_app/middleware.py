@@ -60,13 +60,19 @@ class BodyLimit:
         await send({"type": "http.response.body", "body": body})
 
 
+PAGE_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+            "frame-ancestors 'none'; form-action 'self'")
+# The tab icon follows the browser's day or night setting with a style inside the SVG file. That one fixed file may use it, and load nothing.
+OWN_STYLE_FILES = {"/static/app-icon/favicon.svg": "default-src 'none'; style-src 'unsafe-inline'"}
+
+
 def add_security_headers(app, store, https_only):
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         if not request.url.path.startswith("/static/"):
             store.refresh()                                  # a commit made outside this process (maintenance command, restore): reload first
         resp = await call_next(request)
-        resp.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; form-action 'self'"
+        resp.headers["Content-Security-Policy"] = OWN_STYLE_FILES.get(request.url.path, PAGE_CSP)
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "same-origin"

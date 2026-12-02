@@ -2,6 +2,7 @@
 import unittest
 
 from shelfblazer_app import idlabels
+from shelfblazer_app.views import owner_tags
 from test_app import Base
 
 MINE, THEIRS = "PL-P3~UAAAAAAA", "PL-P3~UBBBBBBB"
@@ -27,6 +28,20 @@ class Mark(unittest.TestCase):
         shown = self.page(f'<a class="rid">{THEIRS}</a><p title="{THEIRS}">see {THEIRS}</p>', name='<b x="1">')
         self.assertNotIn("<b", shown)
         self.assertIn("PL-P3[&lt;b x=&quot;1&quot;&gt;]", shown)
+
+
+class Initials(unittest.TestCase):
+    def test_initials_and_longer_forms_only_for_those_who_share_them(self):
+        tags = owner_tags({"U1": "Amrei Grund", "U2": "Dora Blank", "U3": "Adam Green", "U4": "Alex Gray",
+                           "U5": "Pat Li", "U6": "pat li", "U7": "Cher"})
+        self.assertEqual((tags["U2"], tags["U7"]), ("DB", "CH"))
+        self.assertEqual((tags["U1"], tags["U3"], tags["U4"]), ("Amrei Grund", "Adam Green", "Alex Gray"))     # AGr three times
+        self.assertEqual((tags["U5"], tags["U6"]), ("Pat Li", "pat li"))
+        self.assertEqual(owner_tags({"U1": "Amrei Grund", "U2": "Alice Gomez"}), {"U1": "AGr", "U2": "AGo"})
+
+    def test_the_label_is_short_and_the_hover_text_keeps_the_name(self):
+        shown = idlabels.labels(f'<a class="rid">{THEIRS}</a>', "UAAAAAAA", lambda uid: "Bob Brown", lambda uid: "BB")
+        self.assertEqual(shown, '<a class="rid personal" title="In Bob Brown&#x27;s collection">PL-P3[BB]</a>')
 
 
 class Pages(Base):

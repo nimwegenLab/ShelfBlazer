@@ -205,8 +205,12 @@ def register(app, c):
         elif ok != set(store.schemas):
             types = frozenset(ok)
 
+        tag = c.tagger()
+
         def item(r):
-            return {"id": r["id"], "label": record_ids.label(r["id"], viewer["uid"], display), "name": r["name"], "type": r["type"],
+            whose = record_ids.owner_of(r["id"])
+            return {"id": r["id"], "label": record_ids.label(r["id"], viewer["uid"], tag),
+                    **({"owner_name": display(whose)} if whose and whose != viewer["uid"] else {}), "name": r["name"], "type": r["type"],
                     "type_name": store.schemas[r["type"]]["name"], "hue": type_hue(r["type"]), "archived": r["archived"]}
         if ids:
             found = [store.readable(viewer, store.resolve(i.strip(), owner or viewer["uid"])) for i in ids.split(",")[:50]]

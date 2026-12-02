@@ -26,7 +26,7 @@
     var c = el("code", "rid", d && d.label || id);
     if (id.indexOf("-P") > 0) {                                // only a personal ID has a P before its number
       c.className += " personal";
-      c.title = /\[/.test(c.textContent) ? "In " + c.textContent.replace(/^[^\[]*\[|\]$/g, "") + "'s collection" : "In your collection";
+      c.title = d && d.owner_name ? "In " + d.owner_name + "'s collection" : "In your collection";
     }
     return c;
   }

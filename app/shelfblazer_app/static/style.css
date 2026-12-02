@@ -160,10 +160,10 @@ ul.refs{columns:2;margin:4px 0}.hist{font-size:12px;color:var(--muted)}details s
 /* small marks: IDs, chips, avatars, badges */
 .rid,.idtag{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--c-ink,var(--fg));text-decoration:none;white-space:nowrap}
 a.rid:hover{text-decoration:underline}
-/* a personal ID: dashed outline and a person, so that PL-P3 is not read as PL-3 */
-.rid.personal,.idtag.personal,.pick-chip .rid.personal{display:inline-block;position:relative;border:1px dashed currentColor;border-radius:5px;padding:0 5px 0 18px;line-height:17px}
-.rid.personal::before,.idtag.personal::before{content:"";position:absolute;left:7px;top:3px;width:5px;height:5px;border-radius:50%;background:currentColor}
-.rid.personal::after,.idtag.personal::after{content:"";position:absolute;left:5px;top:9px;width:9px;height:5px;border-radius:5px 5px 0 0;background:currentColor}
+/* a personal ID: a soft tint of its own colour and a person, so that PL-P3 is not read as PL-3 */
+.rid.personal,.idtag.personal,.pick-chip .rid.personal{display:inline-block;position:relative;background:color-mix(in srgb,currentColor 13%,transparent);border-radius:9px;padding:0 7px 0 19px;line-height:18px}
+.rid.personal::before,.idtag.personal::before{content:"";position:absolute;left:8px;top:4px;width:5px;height:5px;border-radius:50%;background:currentColor}
+.rid.personal::after,.idtag.personal::after{content:"";position:absolute;left:6px;top:10px;width:9px;height:5px;border-radius:5px 5px 0 0;background:currentColor}
 .chips{display:inline-flex;flex-wrap:wrap;gap:4px}.chip{display:inline-block;background:var(--c-soft,var(--side));color:var(--c-ink,var(--fg));padding:0 6px;border-radius:4px;font-size:12px;line-height:16px;font-weight:500}
 .avatar{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c-soft,var(--side));color:var(--c-ink,var(--fg));font-size:10px;font-weight:600;margin:-2px 4px -2px 0;vertical-align:middle}
 :root[data-look="classic"] .avatar{background:var(--hover);color:var(--fg)}

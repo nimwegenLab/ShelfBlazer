@@ -19,7 +19,7 @@ from . import __version__, idlabels, scan as scanning
 from .accounts import APPEARANCES, LOOKS
 from .cells import make as make_cells
 from .middleware import BodyLimit, NeedLogin, add_error_pages, add_security_headers
-from .views import hue_of, initials, svg_icon, time_ago  # svg_icon is also imported from here by the tests
+from .views import hue_of, initials, owner_tags, svg_icon, time_ago  # svg_icon is also imported from here by the tests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The pages where people type changes: during read-only maintenance, non-administrators get the notice instead of the form
@@ -112,6 +112,17 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
         """A person's display name from the user ID stored in records and commits."""
         return store.person_name(uid)
 
+    def tagger():
+        """A function giving the short name of a user ID (owner_tags), for the labels of other people's personal IDs. The accounts are
+        read once, and only if such a label is made."""
+        made = {}
+
+        def tag(uid):
+            if not made:
+                made.update(owner_tags({x["uid"]: x["name"] for x in users.all() if x.get("uid")}))
+            return made.get(uid) or display(uid)                   # an erased person: "former member"
+        return tag
+
     def render(request, template, status=200, **ctx):
         u = user_of(request)
         mode = store.read_only()
@@ -119,17 +130,18 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
             template, status, ctx = "error.html", 503, dict(code="Read-only", message="This page is for changes: it opens again when the maintenance has ended.")
         flashes = request.session.pop("flash", []) if "flash" in request.session else []
         ok = store.readable_types(u)
+        tag = tagger()
         base = dict(user=u, is_admin=perms.is_admin(u), csrf=csrf_token(request), flashes=flashes, schemas=store.schemas,
                     nav=[(s, store.schemas[s]["name"]) for s in ordered_types() if s in ok], display=display,
                     is_mine=lambda rec: bool(u) and rec["created_by"] == u["uid"], id_hue=lambda rid: type_hue(store.prefix_type[ids.prefix_of(rid)]) if ids.prefix_of(rid) in store.prefix_type else "", id_pattern=ids.JS_FULL, is_personal=ids.is_personal,
                     can_edit=lambda r: store.can_edit(u, r), can_create=lambda slug: store.can_create(u, slug), can_create_personal=lambda slug: bool(u) and perms.can_create_personal(u, store.schemas[slug]),
-                    md=lambda text, owner=None: md.render(text, store.visible_records(u), owner, lambda rid: ids.label(rid, u["uid"] if u else None, display)),
+                    md=lambda text, owner=None: md.render(text, store.visible_records(u), owner, lambda rid: rid),   # the key: idlabels labels and marks it
                     appearance=appearance_of(request), look=look_of(request), hue=hue_of, type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
                     here=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                     can_scan=bool(u) and bool(scanning.types(store, u)), my_nav=my_types(u),
                     maintenance=mode, mcp_enabled=bool(endpoint), ai_set_up=bool(endpoint) and bool(u) and bool(users.tokens_of(u["username"])))
         response = templates.TemplateResponse(request, template, {**base, **ctx}, status_code=status)
-        shown = idlabels.labels(response.body.decode("utf-8"), u["uid"] if u else None, display)     # keys of personal records -> ST-P3[Alice]
+        shown = idlabels.labels(response.body.decode("utf-8"), u["uid"] if u else None, display, tag)     # keys of personal records -> ST-P3[AG]
         if shown.encode("utf-8") != response.body:
             response.body = shown.encode("utf-8")
             response.headers["content-length"] = str(len(response.body))
@@ -207,7 +219,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
 
     from . import accounts, bulk, export, files as files_routes, help as help_page, lists, move, records, records_import, scan, types_admin, users_admin
     ctx = SimpleNamespace(store=store, users=users, index=index, render=render, need_user=need_user, need_admin=need_admin, user_of=user_of,
-                          check_csrf=check_csrf, flash=flash, display=display, off_loop=off_loop,
+                          check_csrf=check_csrf, flash=flash, display=display, tagger=tagger, off_loop=off_loop,
                           form_descriptors=form_descriptors, type_hue=type_hue, computed_cell=computed_cell, present=present, cell=cell, label_of=label_of, picture=picture, ordered_types=ordered_types,
                           edit_refusal=edit_refusal, mcp=bool(endpoint), collections_for=collections_for, safe_next=safe_next, https_only=https_only, my_types=my_types, instance_dir=instance_dir)
     lists.register(app, ctx)

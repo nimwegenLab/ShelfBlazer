@@ -1,5 +1,6 @@
 """Small presentation helpers for templates and pages: colour slots, icons, initials, relative times. No state."""
 import datetime, re, zlib
+from collections import Counter
 
 from markupsafe import Markup, escape
 
@@ -19,6 +20,22 @@ def initials(name):
     if not words:
         return "?"
     return (words[0][0] + words[-1][0]).upper() if len(words) > 1 else words[0][:2].upper()
+
+
+def owner_tags(names):
+    """{user ID: the short name that follows someone else's personal ID, PL-P3[AG]} for all accounts ({user ID: display name}):
+    the initials; people who would share them get one more letter of the last name (AGr), and the full name if that does not tell them apart."""
+    def longer(name):
+        words = re.findall(r"\w+", name or "", re.UNICODE)
+        if len(words) > 1:
+            return words[0][0].upper() + words[-1][:2].capitalize()
+        return words[0][:3].capitalize() if words else name
+
+    tags = {uid: initials(n) for uid, n in names.items()}
+    for form in (longer, lambda name: name):
+        seen = Counter(t.casefold() for t in tags.values())
+        tags = {uid: form(names[uid]) if seen[t.casefold()] > 1 else t for uid, t in tags.items()}
+    return tags
 
 
 def time_ago(iso):

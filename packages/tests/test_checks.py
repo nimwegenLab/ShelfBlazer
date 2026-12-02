@@ -17,7 +17,9 @@ RULES = {
 }
 
 
-class Checks(Base):
+class ChecksBase(Base):
+    """Shared helpers, no tests: a class that inherits tests runs them again."""
+
     def rules(self, doc, slug="strain"):
         d = os.path.join(self.repo, "config", "checks")
         os.makedirs(d, exist_ok=True)
@@ -30,6 +32,8 @@ class Checks(Base):
         return [r["id"] for f in checks.review(self.store, viewer, slug, {"name": name, "fields": fields}, rid=rid)
                 if f.kind == "duplicate" for r in f.records]
 
+
+class Checks(ChecksBase):
     # ---- the default key: the name
     def test_without_rules_the_name_is_compared_without_case_accents_or_spaces(self):
         self.assertEqual(self.dups("A0"), [self.a[0]])
@@ -142,7 +146,7 @@ CONV = {
 }
 
 
-class Conventions(Checks):
+class Conventions(ChecksBase):
     def setUp(self):
         super().setUp()
         self.pua = self.store.create("plasmid", ALICE, "pUA66_hi1", {})
@@ -244,7 +248,7 @@ class Conventions(Checks):
             self.assertTrue(any(words in w for w in self.store.schema_warnings), (doc, self.store.schema_warnings))
 
 
-class PersonalWarning(Checks):
+class PersonalWarning(ChecksBase):
     def test_a_type_can_warn_when_a_record_goes_into_a_personal_collection(self):
         self.rules({"personal_warning": "Plasmids belong in the lab collection."}, "plasmid")
         found = self.store.review(ALICE, "plasmid", "pNew", {}, "", personal=True)
