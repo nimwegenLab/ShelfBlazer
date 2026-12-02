@@ -99,7 +99,7 @@ def leaked_keys(page):
 
 
 class Base(unittest.TestCase):
-    app_options = {}                 # keyword arguments for create_app (a test class that needs the MCP endpoint sets mcp=True)
+    app_options = {"mcp": False}     # keyword arguments for create_app (a test class that needs the MCP endpoint sets mcp=True)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

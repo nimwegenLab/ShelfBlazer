@@ -244,6 +244,20 @@ class Conventions(Checks):
             self.assertTrue(any(words in w for w in self.store.schema_warnings), (doc, self.store.schema_warnings))
 
 
+class PersonalWarning(Checks):
+    def test_a_type_can_warn_when_a_record_goes_into_a_personal_collection(self):
+        self.rules({"personal_warning": "Plasmids belong in the lab collection."}, "plasmid")
+        found = self.store.review(ALICE, "plasmid", "pNew", {}, "", personal=True)
+        self.assertEqual([(f.kind, f.message) for f in found], [("warning", "Plasmids belong in the lab collection.")])
+        self.assertEqual(self.store.review(ALICE, "plasmid", "pNew", {}, "", personal=False), [])
+
+    def test_no_setting_no_warning_and_other_types_are_not_affected(self):
+        self.rules({"personal_warning": "Plasmids belong in the lab collection."}, "plasmid")
+        self.assertEqual(self.store.review(ALICE, "strain", "sNew", {}, "", personal=True), [])
+        self.rules({}, "plasmid")
+        self.assertEqual(self.store.review(ALICE, "plasmid", "pNew", {}, "", personal=True), [])
+
+
 class Normalise(unittest.TestCase):
     def test_builtins(self):
         self.assertEqual(checks.normalise("  Élan   Vital ", ["accents", "casefold", "space"], {}), "elan vital")

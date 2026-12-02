@@ -1,26 +1,51 @@
+<div align="center">
+
+<img src="app/shelfblazer_app/static/app-icon/favicon.svg" alt="" width="128" height="128">
+
 # ShelfBlazer
 
-**Your shelves in your pocket – backed by git, filed by AI, checked by rules.**
-
-ShelfBlazer keeps track of what a lab or a small team has on its shelves: strains, reagents, samples, tools, anything you define.
-Find things in the browser, at your desk or at the bench on your phone, and scan a barcode to jump to the record. Tell your AI assistant what you just made, and it files it for you: it checks for duplicates, follows your group's conventions, and asks when it is unsure.
-The app applies the same rules to every entry, typed or filed, and nothing is ever deleted.
-Self-hosted, with its own accounts; every record is a text file in a git repository, and every change is a commit. The assistant is optional: the app works without it.
+### Your shelves in your pocket: backed by git, filed by AI, checked by rules.
 
 ![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2e5fb8)
 ![MCP server](https://img.shields.io/badge/MCP-server-purple)
 
-[Why ShelfBlazer](#why-shelfblazer) · [Quick start](#quick-start-docker) · [What it does](#what-it-does) · [Connect an AI assistant](#connecting-an-agent-mcp-off-by-default) · [Design](docs/design.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Why ShelfBlazer](#why-shelfblazer) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start-docker) · [What it does](#what-it-does) · [AI assistant](#connecting-an-ai-assistant-mcp) · [Design](docs/design.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+</div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-night.png">
+    <img src="docs/images/home-day.png" alt="ShelfBlazer home page: search, shared and personal collections by type, recent activity" width="900">
+  </picture>
+</p>
+<p align="center">
+  <img src="docs/images/phones.png" alt="ShelfBlazer on a phone: home, a list of strains by night, and a record" width="760">
+</p>
+
+ShelfBlazer keeps track of what a lab or a small team has on its shelves: strains, reagents, samples, tools, you name it. You host it yourself.
+
+Experience taught us that the hard part of a shared inventory is keeping it **tidy**: similar things named the same way, no second entry for what is
+already there, nobody's records quietly overwritten. ShelfBlazer is built around that, with a few firm choices.
 
 ## Why ShelfBlazer
 
-1. **The AI assistant does the data entry.** Each person connects their own Claude Code (or any MCP client) with a personal token, then says what they have: *"add these twenty samples from my table"*. The assistant fills in the fields, follows the conventions your group writes down, checks for duplicates and asks when unsure. It works with that person's rights, and its changes are marked in the history. People search in the app.
-2. **Duplicates are caught before they are saved.** Every type gets a same-name check out of the box; per-type rules say what else counts as "the same" and suggest fixes for misspellings. It warns and never blocks: a second stock can be legitimate.
-3. **Nothing is lost.** Entries are archived, never deleted. Every change is a git commit under the person's name, any past version can be opened, and a backup is a `git push`.
-4. **Plain text, no database.** Each record is a Markdown file in a git repository, readable and scriptable without the app. Moving away from ShelfBlazer means keeping a folder of files.
-5. **Your types, your rules.** Types, fields, links between records, calculated fields and permissions (who may read, create and edit) are set on the Types page. Nothing is tied to one kind of item. IDs such as `AB-12` are never reused, so they can go on labels.
-6. **Shared and personal collections** (optional, per type). People keep their own items apart from the group's, with their own IDs, and move them to the shared collection when they are ready.
+1. **The ID is the address. No virtual storage.** Write the ID on the tube, box or bottle and shelve it in ID order. That's it: no on-screen freezers to keep in step with the real ones. For things that shouldn't be shelved by number, a type can get a simple storage field: the exception, not the rule.
+2. **Plain files, full history.** Every record is a small text file in a git repository: no database, no lock-in. Each change is kept under the name of whoever made it, nothing is ever deleted, and a backup is a `git push`.
+3. **Just tell the assistant.** *"Add these twenty samples from my table."* Your own Claude Code (or any MCP client) fills in the fields, follows your group's naming habits, spots duplicates and asks when in doubt. It's the way we recommend. Filling in the form by hand works too, with the same warnings before you save.
+4. **Browse at your desk or at the bench.** Typo-friendly search, linked records and, optionally, barcodes: scan a label to jump to its entry, or to start a new one with the code already filled in.
+5. **Shared by default, personal when you need it.** Everything goes to the group's collection. Where it makes sense, people can also keep items of their own, and share them when they're ready.
+6. **Your entries stay yours.** Everyone can read them; only you (or an admin) can change them, unless your group decides otherwise.
+
+## Is it for you?
+
+| A good fit if | Look elsewhere if |
+|---|---|
+| You are a small or medium team sharing an inventory (up to several thousand records) | You have tens of thousands of records, or more |
+| You are happy to shelve things by ID and skip the bookkeeping | You need freezer maps, rack layouts or well-by-well tracking |
+| You want to host it yourself and keep your data as plain files | You want a hosted service with single sign-on |
 
 ## Quick start (Docker)
 
@@ -42,7 +67,7 @@ SB_TAG=dev SB_HOME="$PWD/home" SB_UID="$(id -u)" SB_GID="$(id -g)" docker compos
 
 Open <http://localhost:8000> and sign in as `admin`, then use the Types page to change the starter type or add your own.
 This serves plain HTTP, which is fine on your own machine; for anything shared, put a TLS proxy in front (see [deploy/README.md](deploy/README.md)).
-To let people connect their AI assistant, start the server with `SHELFBLAZER_MCP=1` ([Connecting an agent](#connecting-an-agent-mcp-off-by-default)).
+People can connect their own AI assistant right away ([Connecting an AI assistant](#connecting-an-ai-assistant-mcp)); start the server with `SHELFBLAZER_MCP=0` to switch that off.
 
 **Starting from existing data.** Instead of `sb init-data --empty`, `init-data --from DIR` builds the repository from a folder in the import format: `config/` (the type definitions,
 `config/types/<type>.yaml`, see Type definitions), `data/` (one file per record, `data/<type>/<ID>.md`), and optionally `users_stubs.yaml` (accounts without passwords).
@@ -52,26 +77,104 @@ Accounts created without a password get a one-time set-password link from an adm
 
 ## What it does
 
-- **Your AI assistant as a colleague** (optional, `SHELFBLAZER_MCP=1`): an MCP endpoint lets each person's own Claude Code search, add, edit, archive and import records as that person, reading the group's conventions and checking for duplicates first. Personal tokens, set up in four steps on the account page. [Details](#connecting-an-agent-mcp-off-by-default).
-- **Checks before saving:** possible duplicates and broken naming conventions, on the form, in the import preview and for the assistant, with suggested fixes. [Details](#checks-before-saving).
-- **Help page** for the people using it, with examples from your own types and a section your group writes. [Details](#help-page).
-- **Item types are yours:** fields, choices, links between records, calculated fields, colours, icons and permissions, all edited on the Types page. Nothing is tied to one kind of item.
-- **A place is a line of text, not a map:** a record says what you have and where it is (`Box 2 Well G3`); there are no freezers, racks or well grids to maintain. Barcode scanning is optional, per type.
+| Feature | What you get |
+|---|---|
+| **Search and lists** | Per type: live search with typo tolerance, ID ranges (`AB-1, AB-3..AB-5`), sequence search where switched on, filters, sortable columns, table or cards |
+| **Records** | Fields, notes, files, picture, what links here, and the full history |
+| **AI assistant** (optional) | Search, add, edit, archive and import through your own Claude Code, as yourself. [Setup](#connecting-an-ai-assistant-mcp) |
+| **Checks before saving** | Possible duplicates and your group's naming conventions, with suggested fixes. [Rules](#checks-before-saving) |
+| **Barcode scanning** (optional) | Camera or USB reader; the picture is decoded in the browser and never leaves the device |
+| **Import, bulk edit, export** | CSV/TSV import with a preview, one commit with Undo; bulk edit; tab-separated export |
+| **Administration** | Types page, users page, read-only maintenance mode, a [help page](#help-page) your group can extend |
+| **Look** | A colour per type or a classic look; day, night or automatic |
+
+A feature you need is missing? Check the [roadmap](ROADMAP.md), or [build it with your coding agent](#development).
+
+<details>
+<summary><b>Lists, records and forms</b> in detail</summary>
+
 - **Lists** per type: live search with typo tolerance (an exact ID jumps to the record; a list of IDs and ranges, `1, 3-5` or `AB-1, AB-3..AB-5`, shows exactly those), owner and archived filters, sortable columns, table or cards. Sort and view are remembered per browser.
+- **Home:** the types as tiles and recent activity, read from the git history. Its search takes full IDs and ranges of any type (`AB-1, CD-3..CD-5`).
 - **Record pages:** fields, notes (a safe Markdown subset; record IDs become links), files, what links here, and the history. Each history entry opens the record as that commit saved it.
 - **Forms:** reference picker for links, Save and add another, new choice options and storage places typed in place (saved with the record, in the same commit, only if the record is valid).
+- **Item types are yours:** fields, choices, links between records, calculated fields, colours, icons and permissions, all edited on the Types page. Nothing is tied to one kind of item.
+- **A place is a line of text, not a map:** a record says what you have and where it is (`Box 2 Well G3`); there are no freezers, racks or well grids to maintain. Barcode scanning is optional, per type.
 - **Archive, never delete.** An archived record is visible only to its owner and administrators. Git keeps every version.
-- **Bulk edit** (one commit, with Undo) and **export** to a tab-separated file, from the list's *Select* mode.
-- **Import from CSV/TSV** (*Import…* beside *+ New* on a list, for anyone who may add records of the type; into the lab collection or into one's own). A row with an ID updates that record only if the person could edit it by hand. Upload a file with a header line, say what each column is (titles that match a field are chosen for you), see every row checked with the form's rules, then import it as one commit with Undo. A row with an ID updates that record, a row without one creates a new record; a blank cell leaves the field as it is; one bad row stops the whole import. Up to 5,000 rows and 1 MB per file; Excel files are saved as CSV or TSV first (the import page offers an empty template with the type's column titles). Person fields take a user name or ID.
-- **Personal collections** (optional, per type: `permissions.personal`). Besides the lab collection, each person can keep their own items of a type, with the same fields and rules and their own part of the sidebar. A personal item has an ID such as `ST-P3`, and each person counts from 1: yours is `ST-P3`, someone else's shows as `ST-P3[Alice A]`. Items move to the lab collection (one page that says what will happen; the personal items they link to come along, or are linked to a matching lab item), never back. Only the owner and administrators edit a personal item. Each person chooses per type whether the others can see their items (*Visible to others* on the Me page, on by default). A lab record cannot link to a personal item. Types are still managed by administrators only. An administrator can move someone's own lab records into their collection with `move-to-personal`.
-- **Home:** the types as tiles and recent activity, read from the git history. Its search takes full IDs and ranges of any type (`AB-1, CD-3..CD-5`).
-- **Record picture** (optional, per type with `thumbnail`, chosen as *Record picture* on the Types page): the first image in the chosen File field (jpg, png, webp, gif or avif) shows beside the fields on the record page (above them on phones) and as the right third of each card. Photos are shrunk in the browser to at most 1000 px (JPEG) before upload, so a 4 MB phone photo becomes about 100 KB; formats the browser cannot decode (HEIC on a desktop) are uploaded unchanged and stay plain file links. To replace the picture, remove the old file first.
-- **Barcode scanning** (optional, per type with `scan_fields`): the *Scan* button (in the sidebar, or next to the menu button on phones) reads a code with the camera, decoded **in the browser** (the picture never leaves the device). One record carrying the code opens; several are listed; none offers *Add as <type>* with the code filled in, or to add the code to an entry that is already there (search for it, tick the codes to keep: lot numbers are never ticked; only for entries the person may edit). For an entry that is already there, its own fields tell a REF from a lot for any maker: a code it holds in a text field (a catalog or seller ref.) is the product, one in a field named lot or batch is the lot, and once one code of the label is on the entry, the codes it does not carry are taken for lots; the form's *Scan* button does the same with the fields of the entry being edited. A USB or Bluetooth reader typing into the home search works the same way. On the edit form, a *Scan* button beside each scan field adds the codes it reads to that field, keeping only the product part of a GS1 code; when a label carries several codes, it lists them with the product codes ticked and says which are lot numbers. Codes are compared ignoring case, spaces, dots, hyphens and slashes, and the UPC, EAN-13 and 14-digit forms of one product match; from GS1 codes only the product part counts (GTIN, elements 240 and 91, the last only without a GTIN), never the lot or expiry, and a GS1 code holding only a lot or serial is shown as the lot; from HIBC codes, the product number. A catalog number ending with the pack size (Sigma-Aldrich: `A8626-1G`) is kept as its product number (`A8626`), so that a package of another size finds the same entry; adding the product number to an entry replaces the sized code there. The camera needs HTTPS (or localhost). The decoder is zxing-wasm 2.2.4 (MIT; its compiled zxing-cpp engine is Apache-2.0), served from `static/vendor/zxing/` with its licences, which is why the security policy allows `'wasm-unsafe-eval'`.
 - **Types page** (administrators): create types, add and change fields, options, list columns, colour, icon, permissions, menu order. Each change is one commit.
 - **Users page** (administrators): accounts, roles, set-password links, each person's entries, the sign-up passphrase, and the **maintenance mode**: read-only for everyone but administrators, with a message shown on every page (see Maintenance commands).
 - **Look:** *Spectrum* (a colour per type) or *Classic*, and Auto / Day / Night. `app/tests/test_look.py` checks the contrast of every colour pair.
 
-## Where data lives
+</details>
+
+<details>
+<summary><b>Import, bulk edit and export</b> in detail</summary>
+
+- **Import from CSV/TSV** (*Import…* beside *+ New* on a list, for anyone who may add records of the type; into the lab collection or into one's own). A row with an ID updates that record only if the person could edit it by hand. Upload a file with a header line, say what each column is (titles that match a field are chosen for you), see every row checked with the form's rules, then import it as one commit with Undo. A row with an ID updates that record, a row without one creates a new record; a blank cell leaves the field as it is; one bad row stops the whole import. Up to 5,000 rows and 1 MB per file; Excel files are saved as CSV or TSV first (the import page offers an empty template with the type's column titles). Person fields take a user name or ID.
+- **Bulk edit** (one commit, with Undo) and **export** to a tab-separated file, from the list's *Select* mode.
+
+</details>
+
+<details>
+<summary><b>Personal collections</b> in detail</summary>
+
+- **Personal collections** (optional, per type: `permissions.personal`). Besides the lab collection, each person can keep their own items of a type, with the same fields and rules and their own part of the sidebar. A personal item has an ID such as `ST-P3`, and each person counts from 1: yours is `ST-P3`, someone else's shows as `ST-P3[Alice A]`. Items move to the lab collection (one page that says what will happen; the personal items they link to come along, or are linked to a matching lab item), never back. Only the owner and administrators edit a personal item. Each person chooses per type whether the others can see their items (*Visible to others* on the Me page, on by default). A lab record cannot link to a personal item. Types are still managed by administrators only. An administrator can move someone's own lab records into their collection with `move-to-personal`.
+
+</details>
+
+<details>
+<summary><b>Barcode scanning and record pictures</b> in detail</summary>
+
+- **Barcode scanning** (optional, per type with `scan_fields`): the *Scan* button (in the sidebar, or next to the menu button on phones) reads a code with the camera, decoded **in the browser** (the picture never leaves the device). One record carrying the code opens; several are listed; none offers *Add as <type>* with the code filled in, or to add the code to an entry that is already there (search for it, tick the codes to keep: lot numbers are never ticked; only for entries the person may edit). For an entry that is already there, its own fields tell a REF from a lot for any maker: a code it holds in a text field (a catalog or seller ref.) is the product, one in a field named lot or batch is the lot, and once one code of the label is on the entry, the codes it does not carry are taken for lots; the form's *Scan* button does the same with the fields of the entry being edited. A USB or Bluetooth reader typing into the home search works the same way. On the edit form, a *Scan* button beside each scan field adds the codes it reads to that field, keeping only the product part of a GS1 code; when a label carries several codes, it lists them with the product codes ticked and says which are lot numbers. Codes are compared ignoring case, spaces, dots, hyphens and slashes, and the UPC, EAN-13 and 14-digit forms of one product match; from GS1 codes only the product part counts (GTIN, elements 240 and 91, the last only without a GTIN), never the lot or expiry, and a GS1 code holding only a lot or serial is shown as the lot; from HIBC codes, the product number. A catalog number ending with the pack size (Sigma-Aldrich: `A8626-1G`) is kept as its product number (`A8626`), so that a package of another size finds the same entry; adding the product number to an entry replaces the sized code there. The camera needs HTTPS (or localhost). The decoder is zxing-wasm 2.2.4 (MIT; its compiled zxing-cpp engine is Apache-2.0), served from `static/vendor/zxing/` with its licences, which is why the security policy allows `'wasm-unsafe-eval'`.
+- **Record picture** (optional, per type with `thumbnail`, chosen as *Record picture* on the Types page): the first image in the chosen File field (jpg, png, webp, gif or avif) shows beside the fields on the record page (above them on phones) and as the right third of each card. Photos are shrunk in the browser to at most 1000 px (JPEG) before upload, so a 4 MB phone photo becomes about 100 KB; formats the browser cannot decode (HEIC on a desktop) are uploaded unchanged and stay plain file links. To replace the picture, remove the old file first.
+
+</details>
+
+## Connecting an AI assistant (MCP)
+
+The app also serves the Model Context Protocol at `/mcp` (unless the server runs with `SHELFBLAZER_MCP=0`), so your own [Claude Code](https://claude.com/claude-code) (or another MCP client) can search, create, edit and archive records **as you, with your rights**.
+1. Open *AI assistant* (in the menu above Help, or the account page's tab `/me/assistant`) and follow its steps: give the token a name (the computer), confirm with your password, and copy it: it is shown once.
+2. Connect, in two commands (the account page shows them): `read -rs SBT` (paste the token at the hidden prompt), then `claude mcp add --transport http shelfblazer https://<your server>/mcp --header "Authorization: Bearer $SBT"; unset SBT`. The token is never typed into a command line, so it stays out of the shell history. Claude Code keeps it in its own configuration file (`~/.claude.json`): protect that file like an SSH key.
+3. Ask for what you need ("add these three strains", "find the plasmids with Kan resistance"). The agent reads the group's conventions first and checks for duplicates before it saves; changes are committed under your name with "(via MCP)" in the subject, and an import can be undone.
+
+Nobody gets in through `/mcp` until they create a token themselves. What an agent reads goes to your Claude account: keep nothing confidential in the records; a group that does not want that runs the server with `SHELFBLAZER_MCP=0`. Revoke a token on the same page; administrators' own tokens also have member rights only. Not available to agents: moving a record to the lab collection, bulk edit, files, account settings, scan, export. Details: [design document](docs/design.md), section 18.
+
+## Checks before saving
+
+When a record is created, edited or imported, the app looks for **possible duplicates** among the records you can see (archived ones included, marked as such) and, where the group has written rules, for **names and values that break its conventions**. Findings appear once, in a *Check before saving* panel on the form (and per row in the import preview): a duplicate links to the existing record, a suggested fix has an *Apply* button, and *Save anyway* saves. Nothing is ever blocked: a repeat can be legitimate.
+
+Without any setup, every type reports records with the same name (compared without case, accents or repeated spaces). A group refines this per type with an optional file `config/checks/<type>.yaml` in the data repository (JSON-compatible, like the type definitions):
+
+```json
+{ "tables": {"spelling": [["(?i)\\bdh5alfa\\b", "DH5alpha"]]},
+  "extract": {"background": {"field": "name", "pattern": "^(?P<value>\\S+)"}},
+  "duplicate_keys": [{"label": "same background and changes", "min_filled": 2,
+                      "parts": [{"extract": "background", "normalise": ["spelling", "casefold"], "required": true},
+                                {"field": "genotype", "set": true}]}],
+  "fields": {"name": {"fix": ["spelling"]}, "genotype": {"max_length": 120}},
+  "guidance": "# Strains\n- Write the background first, then the changes." }
+```
+
+| Setting | Effect |
+|---|---|
+| `tables` | Named lists of `[regular expression, replacement]`, applied in order. Used to compare (`normalise`) and to suggest (`fix`) |
+| `extract` | A named part of a field: the `value` group of a pattern |
+| `duplicate_keys` | Two records are possible duplicates when every part of one key is equal. A part is a `field` or an `extract`, with `normalise` (your tables, or `casefold`, `accents`, `space`, `alnum`, `dna`); `set` compares words in any order; a linked-record field compares the linked IDs; `required` and `min_filled` stop a key from matching on too little |
+| `fields.<key>.fix` | Tables whose result is offered as a suggested value |
+| `fields.<key>.warn`, `max_length` | A warning when a pattern matches, an extract's value or a linked record's name is found in the field, or the value is long |
+| `mentions.<link field>` | Records named in a field (or between square brackets) but not linked; a name spelled differently from the record's |
+| `agree` | Two extracts that are both present must be equal |
+| `personal_warning` | A text shown as a warning when someone adds a record of the type to their own collection (on the form once "My collection" is chosen, again in *Check before saving*, in the import preview, and to an assistant, which asks the person before it creates the record). It never blocks the person. For types the group wants in the lab collection by default |
+| `guidance` | Markdown with the group's conventions, for people and for [agents](#connecting-an-ai-assistant-mcp) |
+
+A file that cannot be read is reported on the Types page and the type falls back to the name check. Format details: `packages/shelfblazer/checks.py` and the [design document](docs/design.md), section 19.
+
+## Help page
+
+*Help* (above the person's name in the sidebar) explains the app to its users: finding, adding, linking, importing and exporting records, who can change what, and, where switched on, personal collections, scanning and the assistant (MCP). Examples are taken from the instance's own types. An instance adds its own section, shown right after the summary under the title of its first heading, by writing `config/help.md` in the data repository, or in the app on *Admin → Help text* (a preview, one commit per save). It is the place for what only the group knows: what each type is for, where samples are kept, who to ask.
+
+## Reference
+
+### Where data lives
 
 The runtime home (`./home` above, `/srv/shelfblazer` inside the container, or `var/` when running from source) holds two folders:
 - `data/`: the records, a git repository (this is what you back up or push to a backup remote).
@@ -85,7 +188,10 @@ Everything that touches the repository needs `git-lfs` (the server, the image, a
 `init-data` sets LFS up from the first commit (`--no-lfs` keeps files in plain git). For an existing repository use `lfs-setup`; `--rewrite-history` also converts old commits but changes their IDs, so do it before the first push.
 The backup remote must accept LFS (GitHub does, within its storage quota).
 
-## Type definitions
+### Type definitions
+
+<details>
+<summary>Settings of a type: permissions, field types, formulas</summary>
 
 One JSON file per type, `config/types/<type>.yaml` in the data repository, edited on the Types page or by hand.
 Behaviour comes from these settings, never from field names, so a new type works like the built-in ones.
@@ -123,38 +229,12 @@ Behaviour comes from these settings, never from field names, so a new type works
 A type definition without `color` or `icon` gets a colour derived from its name and a box icon. Types not placed on the Types page follow the saved ones alphabetically.
 Unknown values are ignored, with a warning in the server log and on the Types page.
 
-## Checks before saving
-
-When a record is created, edited or imported, the app looks for **possible duplicates** among the records you can see (archived ones included, marked as such) and, where the group has written rules, for **names and values that break its conventions**. Findings appear once, in a *Check before saving* panel on the form (and per row in the import preview): a duplicate links to the existing record, a suggested fix has an *Apply* button, and *Save anyway* saves. Nothing is ever blocked: a repeat can be legitimate.
-
-Without any setup, every type reports records with the same name (compared without case, accents or repeated spaces). A group refines this per type with an optional file `config/checks/<type>.yaml` in the data repository (JSON-compatible, like the type definitions):
-
-```json
-{ "tables": {"spelling": [["(?i)\\bdh5alfa\\b", "DH5alpha"]]},
-  "extract": {"background": {"field": "name", "pattern": "^(?P<value>\\S+)"}},
-  "duplicate_keys": [{"label": "same background and changes", "min_filled": 2,
-                      "parts": [{"extract": "background", "normalise": ["spelling", "casefold"], "required": true},
-                                {"field": "genotype", "set": true}]}],
-  "fields": {"name": {"fix": ["spelling"]}, "genotype": {"max_length": 120}},
-  "guidance": "# Strains\n- Write the background first, then the changes." }
-```
-
-| Setting | Effect |
-|---|---|
-| `tables` | Named lists of `[regular expression, replacement]`, applied in order. Used to compare (`normalise`) and to suggest (`fix`) |
-| `extract` | A named part of a field: the `value` group of a pattern |
-| `duplicate_keys` | Two records are possible duplicates when every part of one key is equal. A part is a `field` or an `extract`, with `normalise` (your tables, or `casefold`, `accents`, `space`, `alnum`, `dna`); `set` compares words in any order; a linked-record field compares the linked IDs; `required` and `min_filled` stop a key from matching on too little |
-| `fields.<key>.fix` | Tables whose result is offered as a suggested value |
-| `fields.<key>.warn`, `max_length` | A warning when a pattern matches, an extract's value or a linked record's name is found in the field, or the value is long |
-| `mentions.<link field>` | Records named in a field (or between square brackets) but not linked; a name spelled differently from the record's |
-| `agree` | Two extracts that are both present must be equal |
-| `guidance` | Markdown with the group's conventions, for people and for [agents](#connecting-an-agent-mcp-off-by-default) |
-
-A file that cannot be read is reported on the Types page and the type falls back to the name check. Format details: `packages/shelfblazer/checks.py` and the [design document](docs/design.md), section 19.
-
-## Operating it
+</details>
 
 ### Maintenance commands
+
+<details>
+<summary>Renaming prefixes, dropping fields, moving and erasing</summary>
 
 Run them with the `sb` helper from the quick start (or without it when running from source). Each makes one git commit.
 
@@ -171,24 +251,14 @@ Run them with the `sb` helper from the quick start (or without it when running f
 Without `--yes`, `drop-field`, `rename-prefix` and `move-to-personal` only show what they would change.
 A running server picks up commits made by these commands, or by anything else, on its next page and before its next save. There is no need to restart it.
 
-### Help page
-
-*Help* (above the person's name in the sidebar) explains the app to its users: finding, adding, linking, importing and exporting records, who can change what, and, where switched on, personal collections, scanning and the assistant (MCP). Examples are taken from the instance's own types. An instance adds its own section, shown right after the summary under the title of its first heading, by writing `config/help.md` in the data repository, or in the app on *Admin → Help text* (a preview, one commit per save). It is the place for what only the group knows: what each type is for, where samples are kept, who to ask.
-
-### Connecting an agent (MCP, off by default)
-
-With `SHELFBLAZER_MCP=1` in the server's environment, the app also serves the Model Context Protocol at `/mcp`, so your own [Claude Code](https://claude.com/claude-code) (or another MCP client) can search, create, edit and archive records **as you, with your rights**.
-1. Open *AI assistant* (in the menu above Help, or the account page's tab `/me/assistant`) and follow its steps: give the token a name (the computer), confirm with your password, and copy it: it is shown once.
-2. Connect, in two commands (the account page shows them): `read -rs SBT` (paste the token at the hidden prompt), then `claude mcp add --transport http shelfblazer https://<your server>/mcp --header "Authorization: Bearer $SBT"; unset SBT`. The token is never typed into a command line, so it stays out of the shell history. Claude Code keeps it in its own configuration file (`~/.claude.json`): protect that file like an SSH key.
-3. Ask for what you need ("add these three strains", "find the plasmids with Kan resistance"). The agent reads the group's conventions first and checks for duplicates before it saves; changes are committed under your name with "(via MCP)" in the subject, and an import can be undone.
-
-What an agent reads goes to your Claude account: keep nothing confidential in the records. Revoke a token on the same page; administrators' own tokens also have member rights only. Not available to agents: moving a record to the lab collection, bulk edit, files, account settings, scan, export. Details: [design document](docs/design.md), section 18.
+</details>
 
 ### Deployment and versions
 
 [deploy/README.md](deploy/README.md) covers the container image, the compose files, running behind a reverse proxy, and how to release.
 Versions follow [Semantic Versioning](https://semver.org); see [CHANGELOG.md](CHANGELOG.md).
-Run one server process only: the file lock protects git, and the search index lives in memory (about 2,500 records).
+To serve several groups from one server, run one instance per group: see Several groups on one server in [deploy/README.md](deploy/README.md).
+Run one server process per instance: the file lock protects git, and the search index lives in memory (about 2,500 records).
 
 ## Security
 
@@ -207,6 +277,32 @@ Run one server process only: the file lock protects git, and the search index li
   Programs, scripts and web pages (`.exe .sh .js .py .html .svg …`) are refused as uploads.
 
 ## Development
+
+**ShelfBlazer is written entirely by [Claude Code](https://claude.com/claude-code).** People who run the inventory decide what it should do and
+check the result; Claude Code writes the code, the tests and the documentation. The repository is set up so that an agent can keep doing so
+safely, and so can you.
+
+**How modular is it?** Fairly, and the tests hold it that way:
+- **Core and web are separate.** `packages/shelfblazer` holds the records, git, permissions, checks and search, with no web code. `app/shelfblazer_app` is the web app and the assistant endpoint on top of it. `app/tests/test_boundaries.py` fails if the core imports anything of the web.
+- **One module per feature.** Lists, records, import, bulk edit, scanning, moving to the lab collection, help, the admin pages: each registers its own pages and imports only the core and a few shared helpers, never another feature (the few exceptions are listed in that test, with their reason).
+- **One place per rule.** Who may do what is decided in `perms.py`; the checks before saving have one entry point (`checks.review`) used by the form, the import and the assistant; the assistant's tools are thin wrappers around the same store. `test_visibility_matrix.py` tries every page and every assistant tool on records a person must not see.
+- **Types and rules are data, not code.** A group's types, conventions and help text live in its data repository; `test_generic_text.py` checks that no page names one group's types.
+- **The limit:** `store.py` (about 1,100 lines) is the hub most features touch, and a new field setting means changes in the core, the forms and the Types page together.
+
+**Adding a feature with an agent.** Clone the repository, open it in Claude Code (or another coding agent) and start from a prompt such as:
+
+```text
+Read CLAUDE.md, README.md, and the parts of docs/design.md that concern <area>.
+I would like ShelfBlazer to <what it should do, for whom, and why>.
+Before writing code, tell me which modules and tests you would change, and what you would ask me to decide.
+Then: write the tests first, keep the core free of web code, run `.venv/bin/python run_tests.py` until everything passes,
+add a line under Unreleased in CHANGELOG.md, and update the README or the design document where behaviour changes.
+```
+
+[`CLAUDE.md`](CLAUDE.md) holds the house rules the agent follows.
+
+<details>
+<summary>Run from source, code layout, tests</summary>
 
 ### Run from source
 
@@ -247,6 +343,8 @@ roughly halves the run). The plain commands still work:
 .venv/bin/python -W error::ResourceWarning -m unittest discover -s packages/tests
 .venv/bin/python -W error::ResourceWarning -m unittest discover -s app/tests
 ```
+
+</details>
 
 ## License
 

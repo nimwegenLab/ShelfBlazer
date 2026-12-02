@@ -257,6 +257,20 @@ class Scan(Base):
         self.assertIn("Add as consumable", page)
         self.assertIn('href="/?scan=1"', page)
 
+    def test_a_reference_and_lot_in_one_barcode_is_read_as_the_reference(self):
+        label = "R3189S 1033921025122712"
+        page = self.scan(label).text
+        self.assertIn('href="/t/consumable/new?code=R3189S"', page)
+        self.assertEqual([(x["code"], x["keep"]) for x in scan.candidates([label])], [("R3189S", True), ("1033921025122712", False)])
+        enzyme = self.store.create("consumable", self.alice, "Enzyme", {"catalog_no": "R3189S"})
+        self.assertEqual(self.scan(label).headers["location"], f"/r/{enzyme}")
+
+    def test_without_a_likely_product_code_adding_is_still_offered(self):
+        page = self.scan("(10)25N03C8").text
+        self.assertIn("Nothing here looks like a product code", page)
+        self.assertIn('href="/t/consumable/new"', page)
+        self.assertIn('class="scanlink"', page)
+
     def test_the_new_form_has_the_code_in_the_first_scan_field_and_saving_makes_the_next_scan_find_it(self):
         form = self.c.get("/t/consumable/new", params={"code": "04022495251879, B-9"}).text
         self.assertIn('name="f_barcodes" value="04022495251879, B-9"', form)

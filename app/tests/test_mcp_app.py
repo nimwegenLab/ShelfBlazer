@@ -1,6 +1,6 @@
 """The MCP endpoint: access tokens (create, show once, store hashed, expire, revoke, throttle), the tools run as the token owner with
-member rights, commits say "(via MCP)", and the endpoint is off unless asked for."""
-import base64, json, re, time, unittest
+member rights, commits say "(via MCP)", and the endpoint is on unless switched off."""
+import base64, json, os, re, time, unittest
 from unittest import mock
 
 from starlette.testclient import TestClient
@@ -166,13 +166,16 @@ class TestTokens(McpBase):
 
 
 class TestEndpoint(McpBase):
-    def test_off_unless_asked_for(self):
-        self.app_options = {}
-        app = type(self.app)  # noqa: F841
+    def test_on_unless_switched_off(self):
         from shelfblazer_app.web import create_app
+        for value, on in ((None, True), ("1", True), ("0", False), (" 0 ", False)):
+            env = {k: v for k, v in os.environ.items() if k != "SHELFBLAZER_MCP"} | ({} if value is None else {"SHELFBLAZER_MCP": value})
+            with mock.patch.dict(os.environ, env, clear=True):
+                c = TestClient(create_app(self.repo, self.inst), follow_redirects=False)
+            self.assertEqual(c.post("/mcp", json={}).status_code != 404, on, value)
         off = TestClient(create_app(self.repo, self.inst, mcp=False))
         self.assertEqual(off.post("/mcp", json={}).status_code, 404)
-        self.assertNotIn("Access tokens", self.client("alice").get("/me").text.replace("Access tokens", "", 0) if False else off.get("/me").text)
+        self.assertNotIn("Access tokens", off.get("/me").text)
 
     def test_the_menu_and_the_new_record_form_point_to_the_assistant(self):
         c = self.client("alice")

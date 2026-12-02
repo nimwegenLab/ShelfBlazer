@@ -9,6 +9,27 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-02
+
+### Added
+- **A warning for personal items of a type the group wants in the lab collection:** `personal_warning` in `config/checks/<type>.yaml` is shown on the new-record form when My collection is chosen, in *Check before saving*, in the import preview, and an assistant asks the person before it creates the record. It never blocks. The Help page also says to link to what the lab already has instead of making a copy.
+- `deploy/README.md`: how to run several groups on one server (one instance each, with its own port and host name); `compose.proxy.yaml` takes `SB_PORT` for that (8000 by default, as before).
+
+### Fixed
+- A display name containing `<` or `&` was put unescaped into pages where it labels someone else's personal ID (`ST-P3[name]`).
+- **Scanning:** a barcode holding the reference and the lot in one text, as on New England Biolabs labels (`R3189S 1033921025122712`), is read as the reference `R3189S`, so it finds the entry. A code that does not look like a product code no longer ends in a page without choices: a new entry (without the code) or adding it to an existing one is still offered.
+
+### Changed
+- **Personal IDs stand out:** `PL-P3` has a dashed outline and a person icon wherever it is shown, the record picker included, and says whose it is on hover, so it is not read as the lab's `PL-3`.
+- **The AI assistant endpoint is on by default.** People can connect their own Claude Code without an administrator doing anything; nobody gets in until they create a token with their password. `SHELFBLAZER_MCP=0` switches it off (`SHELFBLAZER_MCP=1` is no longer needed).
+- *AI assistant* page: the install step now says how to check for the `claude` command and how to install it (the Claude desktop app does not add it), with what to do if it is still not found.
+- README: rewritten around the design choices (items filed by ID, files and git, filing through the assistant, collections, owner-only editing), with the icon and day and night screenshots, a pointer to the roadmap, and a Development section on how the code is organised and how to add a feature with an agent; reference sections are folded.
+- `CLAUDE.md`, the rules a coding agent follows in this repository, is now part of the release.
+- New app icon (items and a lab bottle on a shelf): home-screen icons use the day version, and the browser-tab icon switches to a night version in dark mode. The home-screen icon has its own maskable version.
+
+### Upgrading
+- No change to records, type definitions or accounts. The assistant endpoint (`/mcp`) and the *Connect AI assistant* menu entry now appear unless the server runs with `SHELFBLAZER_MCP=0`: set it if your group does not want records read through people's AI accounts.
+
 ## [0.4.2] - 2026-11-30
 
 ### Added

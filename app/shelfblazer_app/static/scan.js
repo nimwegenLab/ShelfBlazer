@@ -76,10 +76,11 @@
   // a serial is a lot. EAN/UPC/GTIN digits with a valid check digit are product codes; of an HIBC code the product number is kept, an HIBC
   // secondary code ("+$...") is a lot. A catalog number ending with the pack size, as Sigma-Aldrich prints it ("A8626-1G"), is kept as its
   // product number ("A8626"), so that a package of another size finds the entry too. Anything else may be a REF or a lot: the person
-  // decides, except that a plain code equal to the lot of a GS1 code on the label is that lot, and a long code is rarely the REF.
+  // decides, except that of a barcode holding a reference and a lot the reference is kept, that a plain code equal to the lot of a GS1 code on the label is that lot, and a long code is rarely the REF.
   var GS1 = /\((\d{2,4})\)([^()]*)/g, RAW_GTIN = /^01(\d{14})(?=$|\x1d|1[0-7]|2[01]|3\d|9\d|240)/;
   var PACK = /^([A-Z0-9]*\d[A-Z0-9]*)-(\d+(?:[.,]\d+)?(?:X\d+(?:[.,]\d+)?)?(?:UG|MG|G|KG|UL|ML|L|EA|KU|MU|U|VL|PAK|PC|CS|RXN))(?:-[A-Z])?$/;
   var HIBC = /^\+([A-Z][A-Z0-9]{3})([A-Z0-9]{1,18})(\d)(?:\/.*|.)$/, PACKAGE = ["10", "11", "13", "15", "16", "17", "21"];
+  var REF_AND_LOT = /^([A-Z]\d{4}[A-Z]{1,2})[\s\x1d]+(\d{12,20})$/;        // one barcode holding both (New England Biolabs)
   var UNSURE = "a REF or a lot number? Check against the box", LONG = 20, LOT_FIELD = /\b(lot|batch)/i;
   function key(c) { var s = String(c).replace(/[\s.\-\/_]+/g, "").toLowerCase(); return /^\d{8,}$/.test(s) ? s.replace(/^0+/, "") : s; }   // scan.py norm
   function pack(code) {
@@ -97,6 +98,8 @@
   function classify(text) {
     var t = (text || "").trim(), m, out = [];
     if (!t) return out;
+    if ((m = REF_AND_LOT.exec(t))) return [{ code: m[1], product: true, what: "product number; the lot printed with it is left out" },
+                                          { code: m[2], product: false, what: "lot number: it changes with every package" }];
     if (t.indexOf("(") >= 0) {
       var el = gs1(t), ais = Object.keys(el);
       ["01", "240", "91"].forEach(function (a) {

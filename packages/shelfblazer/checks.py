@@ -43,6 +43,8 @@ Conventions (all optional, all warnings or suggestions, never blocking)::
   in brackets in those fields: text outside brackets, text in brackets that matches no linked record, and a bracket spelled differently
   from the record's name (offered as a fix) are reported.
 * ``agree``: two extracts that are both present must be equal after the normalisers.
+* ``personal_warning``: a text shown as a warning when someone adds a record of the type to their own (personal) collection, for types
+  the group wants in the lab collection by default. It never blocks the form; an assistant is asked to confirm with the person.
 
 A type without a file gets one key: the name, compared without case, accents and repeated spaces. A file that cannot be read or has a
 mistake is reported (``Store.schema_warnings``) and the type falls back to that default.
@@ -139,6 +141,7 @@ def compile_rules(raw, schema):
             raise RulesError(f"duplicate key {i}: min_filled must be a number from 1 to {len(compiled)}")
         keys.append({"label": str(key.get("label") or "same values"), "parts": compiled, "min_filled": need})
     return {"tables": tables, "extracts": extracts, "keys": keys, "guidance": str(raw.get("guidance") or ""),
+            "personal_warning": str(raw.get("personal_warning") or "").strip(),
             "field_rules": _compile_field_rules(raw.get("fields") or {}, fields, tables, extracts),
             "mentions": _compile_mentions(raw.get("mentions") or {}, fields, tables, schema),
             "agree": _compile_agree(raw.get("agree") or [], tables, extracts)}
@@ -499,6 +502,15 @@ def _mentions(store, viewer, type_slug, draft, rules, refkey, m, fixed):
         if base != start:
             fixed[key] = (base, reasons + [f"the {target} written as its record's name"])
     return out
+
+
+PERSONAL_KIND = "personal"
+
+
+def personal_finding(store, type_slug):
+    """The group's warning about adding a record of this type to a personal collection (``personal_warning``), as a Finding, or None."""
+    text = (store.check_rules.get(type_slug) or {}).get("personal_warning", "")
+    return Finding("warning", text, detail=PERSONAL_KIND) if text else None
 
 
 def guidance(store, type_slug):

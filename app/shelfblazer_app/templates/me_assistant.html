@@ -8,7 +8,15 @@
 {% else %}<div class="infobox"><p><strong>Not set up yet.</strong> It takes about two minutes, once per computer: follow the four steps below.</p></div>{% endif %}
 
 <h2 class="part">Install Claude Code</h2>
-<p>If it is not on your computer yet, install it from <a href="https://claude.com/claude-code">claude.com/claude-code</a> and sign in once. You will also need a terminal: Terminal on a Mac, PowerShell on Windows.</p>
+<p>You need the <code>claude</code> command in a terminal (Terminal on a Mac, PowerShell on Windows). The Claude desktop app and claude.ai in the browser do not add it: even if you already use one of them, check this step.</p>
+<p><strong>a.</strong> Open a terminal and run <code>claude --version</code>. If it shows a version number, go to step 2.</p>
+<p><strong>b.</strong> If it says that the command is not found (or not recognized), install Claude Code (Mac or Linux):</p>
+<pre class="seq" id="cmd-install">curl -fsSL https://claude.ai/install.sh | bash</pre><p><button type="button" class="btn" data-copy="#cmd-install">Copy</button> <span class="muted copy-note" aria-live="polite"></span></p>
+<details class="small"><summary>On Windows (PowerShell)</summary><pre class="seq">irm https://claude.ai/install.ps1 | iex</pre></details>
+<p><strong>c.</strong> Open a <em>new</em> terminal window, run <code>claude</code> and sign in when asked (this needs a paid Claude plan or a Console account; the free plan does not include Claude Code). Then type <code>/exit</code> to come back to the terminal.</p>
+<details class="small"><summary>Still “command not found” after installing?</summary><p>The terminal does not look in the folder where Claude Code was installed. On a Mac, run this, then open a new terminal window:</p>
+<pre class="seq">echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc</pre>
+<p>On Linux with bash, use <code>~/.bashrc</code> instead of <code>~/.zshrc</code>. For Windows and other cases, see <a href="https://code.claude.com/docs/en/troubleshoot-install">Anthropic’s installation help</a>.</p></details>
 
 <h2 class="part">Create a token for this computer</h2>
 <p>A token is a password just for the assistant: it lets the assistant in as you, and you can withdraw it here at any time. Name it after the computer, so you can tell your tokens apart.</p>
@@ -34,7 +42,7 @@ claude mcp add --scope user --transport http shelfblazer {{ request.base_url }}m
 <details class="small"><summary>Another assistant (not Claude Code)</summary><p>Give it the address <code>{{ request.base_url }}mcp</code> (MCP over HTTP) and send the token as the header <code>Authorization: Bearer &lt;token&gt;</code>.</p></details>
 
 <h2 class="part">Try it</h2>
-<p>Start Claude Code, in any folder, and ask: <em>“Using ShelfBlazer, which record types are there?”</em> Then try <em>“Add {{ ex_a }} called test-1”</em>, and archive test-1 here afterwards.</p>
+<p>Start a new Claude Code session, in any folder: either in the Claude desktop app (the <em>Code</em> tab) or by running <code>claude</code> in your terminal. Then ask: <em>“Using ShelfBlazer, which record types are there?”</em> Then try <em>“Add {{ ex_a }} called test-1”</em>, and archive test-1 here afterwards.</p>
 <p class="muted small">It does not connect? Run <code>claude mcp list</code>: it should say <em>Connected</em>. If not, the token was probably mistyped or has expired: create a new one and repeat step 3, pasting the token rather than typing it.</p>
 
 {% if tokens %}<h2 id="tokens">Your tokens</h2>

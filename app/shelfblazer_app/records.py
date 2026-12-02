@@ -156,7 +156,7 @@ def register(app, c):
         chosen = "mine" if c == "mine" and ("mine", "My collection") in choices or len(choices) == 1 and choices[0][0] == "mine" else "lab"
         vals = scan.prefilled(store.schemas[slug], code)                      # coming from a scan: the code is already in the form
         return render(request, "form.html", slug=slug, schema=store.schemas[slug], mode="new", name="", notes="",
-                      fields=form_descriptors(slug, vals, creating=True, place_new=True), version="", collections=choices, chosen=chosen)
+                      fields=form_descriptors(slug, vals, creating=True, place_new=True), version="", collections=choices, personal_warning=store.check_rules.get(slug, {}).get("personal_warning", ""), chosen=chosen)
 
     @app.post("/t/{slug}/new")
     async def new_submit(request: Request, slug: str):
@@ -173,14 +173,14 @@ def register(app, c):
         findings = store.review(u, slug, form.get("name", ""), raw, form.get("notes", ""), personal=chosen == "mine")
         if findings and form.get("confirm") != checks.signature(findings):      # not yet seen: show them, the person decides
             return render(request, "form.html", slug=slug, schema=store.schemas[slug], mode="new", name=form.get("name", ""), notes=form.get("notes", ""),
-                          fields=form_descriptors(slug, raw, creating=True, place_new=True, typed=additions), version="", collections=choices,
+                          fields=form_descriptors(slug, raw, creating=True, place_new=True, typed=additions), version="", collections=choices, personal_warning=store.check_rules.get(slug, {}).get("personal_warning", ""),
                           chosen=chosen, findings=findings, confirm=checks.signature(findings), action=form.get("action", "save"))
         try:
             rid = store.create(slug, u, form.get("name", ""), raw, form.get("notes", ""), additions=additions, personal=chosen == "mine")
         except ValidationError as e:
             return render(request, "form.html", status=422, slug=slug, schema=store.schemas[slug], mode="new", name=form.get("name", ""),
                           notes=form.get("notes", ""), fields=form_descriptors(slug, raw, e.errors, creating=True, place_new=True, typed=additions),
-                          version="", errors=e.errors, collections=choices, chosen=chosen)
+                          version="", errors=e.errors, collections=choices, personal_warning=store.check_rules.get(slug, {}).get("personal_warning", ""), chosen=chosen)
         flash(request, f"Created {rid}{' in your collection' if chosen == 'mine' else ''}. Write this ID on the label.")
         attach_files(request, rid, u, files)
         return RedirectResponse((f"/t/{slug}/new" + ("?c=mine" if chosen == "mine" else "")) if form.get("action") == "another" else f"/r/{rid}", 303)

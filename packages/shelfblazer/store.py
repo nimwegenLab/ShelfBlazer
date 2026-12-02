@@ -640,6 +640,8 @@ class Store:
         if cur:
             before = checks.review(self, actor, type_slug, cur, rid)
             found = [f for f in found if not any(f.same_as(b) for b in before)]
+        elif personal and (warn := checks.personal_finding(self, type_slug)):
+            found = [warn] + found
         return found
 
     def person_name(self, uid):

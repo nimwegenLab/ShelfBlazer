@@ -145,10 +145,12 @@ def _allowed(store, slug, f):
     return ", ".join(names[:SHOW_OPTIONS]) + more
 
 
-def _check_row(store, actor, slug, rules, draft, cur, line, file_keys):
+def _check_row(store, actor, slug, rules, draft, cur, line, file_keys, personal=False):
     """Warnings (text) from the checks (checks.py) for one row that would be written: against the records the person may see, and against the
     rows before it in the file. For an update only what the change adds is reported."""
     out = []
+    if personal and not cur and (warn := checks.personal_finding(store, slug)):
+        out.append(warn.message)
     found = checks.review(store, actor, slug, draft, cur["id"] if cur else None)
     if cur:
         before = checks.review(store, actor, slug, cur, cur["id"])
@@ -254,7 +256,7 @@ def plan(store, actor, slug, header, rows, mapping, personal=False):
             if cur["archived"]:
                 e["warnings"].append("this record is archived")
         if e["action"] in ("create", "update"):
-            e["warnings"] += _check_row(store, actor, slug, rules, dict(name=name, fields=fields, notes=e["notes"]), cur, line, file_keys)
+            e["warnings"] += _check_row(store, actor, slug, rules, dict(name=name, fields=fields, notes=e["notes"]), cur, line, file_keys, personal)
     count = Counter(e["action"] for e in entries)
     return dict(entries=entries, created=count["create"], updated=count["update"], unchanged=count["unchanged"], errors=count["error"],
                 warnings=sum(1 for e in entries if e["warnings"]))

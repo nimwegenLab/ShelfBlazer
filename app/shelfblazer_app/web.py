@@ -43,7 +43,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
         secret = fh.read().strip()
 
     if mcp is None:
-        mcp = os.environ.get("SHELFBLAZER_MCP") == "1"      # off unless asked for: see docs/design.md, section 18
+        mcp = os.environ.get("SHELFBLAZER_MCP", "1").strip() != "0"     # on unless switched off: see docs/design.md, section 18
     endpoint = None
     if mcp:
         from .mcp_server import Mcp

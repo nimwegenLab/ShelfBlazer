@@ -22,6 +22,15 @@
       .catch(function () { return { results: [] }; });
   }
 
+  function idCode(d, id) {                                     // an ID as shown on the pages: a personal one is marked (idlabels.py)
+    var c = el("code", "rid", d && d.label || id);
+    if (id.indexOf("-P") > 0) {                                // only a personal ID has a P before its number
+      c.className += " personal";
+      c.title = /\[/.test(c.textContent) ? "In " + c.textContent.replace(/^[^\[]*\[|\]$/g, "") + "'s collection" : "In your collection";
+    }
+    return c;
+  }
+
   function enhance(input) {
     var to = input.getAttribute("data-ref-to") || "*";
     var multiple = input.getAttribute("data-multiple") !== "0";
@@ -47,7 +56,7 @@
       ids.forEach(function (id) {
         var d = info[id], chip = el("span", "pick-chip");
         if (d) chip.setAttribute("data-hue", d.hue);
-        chip.appendChild(el("code", "rid", d && d.label || id));
+        chip.appendChild(idCode(d, id));
         if (d && d.name) chip.appendChild(el("span", "pick-name", d.name));
         var x = el("button", "pick-x", "×");
         x.type = "button"; x.setAttribute("aria-label", "Remove " + (d && d.label || id));
@@ -87,7 +96,7 @@
       items.forEach(function (d, n) {
         var li = el("li", "pick-item"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", "false");
         li.setAttribute("data-hue", d.hue);
-        li.appendChild(el("code", "rid", d.label || d.id));
+        li.appendChild(idCode(d, d.id));
         li.appendChild(el("span", "pick-name", d.name || "(no name)"));
         if (to === "*") li.appendChild(el("span", "muted small", d.type_name));
         if (d.archived) li.appendChild(el("span", "badge", "archived"));

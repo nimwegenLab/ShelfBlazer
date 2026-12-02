@@ -1,5 +1,5 @@
 """The MCP endpoint: `/mcp` inside the app (Model Context Protocol over streamable HTTP, JSON answers, no server-side sessions), so a
-person's own Claude Code can read and manage their records with their own rights. Off unless ``SHELFBLAZER_MCP=1`` (docs/design.md,
+person's own Claude Code can read and manage their records with their own rights. On unless ``SHELFBLAZER_MCP=0`` (docs/design.md,
 section 18). The tools themselves are in ``mcp_tools``.
 
 Every request carries ``Authorization: Bearer <personal access token>`` (created on the account page). The gateway looks the token up

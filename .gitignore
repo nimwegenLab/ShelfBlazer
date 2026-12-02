@@ -23,3 +23,5 @@ deploy/out/
 # Strain curation: review sheets and exports hold the lab's records; only the rules and the script are kept
 private/planning/curation/*.xlsx
 private/planning/curation/*.json
+private/planning/curation/review-tiers.*
+private/planning/curation/duplicates.txt

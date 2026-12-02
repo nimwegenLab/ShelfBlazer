@@ -9,12 +9,14 @@ entry whatever size the package is, and the product number is what goes into a r
 
 The browser decodes the camera image (the picture never leaves the device) and opens ``/scan?c=<text>``. ``keys`` turns each decoded string
 into what identifies the *product*: a GS1 code also holds a lot and an expiry date, of which only the GTIN and the product identifiers are
-kept; a GS1 code with only a lot or a serial names no product; of an HIBC code the product number is kept. ``candidates`` sorts the codes
+kept; a GS1 code with only a lot or a serial names no product; of an HIBC code the product number is kept, and of a label that
+holds the reference and the lot in one barcode ("R3189S 1033921025122712") the reference. ``candidates`` sorts the codes
 of one label into product codes, lots (also a plain code equal to the lot of a GS1 code beside it), long internal codes and the ones only
 the person can tell apart, and ticks only what may name the product. For an existing entry, its own fields settle the rest
 (``known_codes``): a code it holds as a REF is the product, one in a lot field the lot, and once a label code is found on the entry, the
 codes it lacks are taken for lots (a new package shares the product codes, not the lot). One record carrying a code opens at once; otherwise the page lists the matches, or offers to add the product with the code filled in
 or to add the code to an existing entry (``/scan/link``: choose the entry, tick the codes to keep, save; lot numbers start unticked).
+Both are offered also when no code looks like a product code: the new form then starts without one.
 A USB reader that types the code into the home search and presses Enter works the same way (``active``).
 """
 import re
@@ -34,6 +36,7 @@ PRODUCT_ELEMENTS = ("01", "240", "91")      # GTIN, additional product identific
                                             # read only without a GTIN: beside one it is a production number, as on Sarstedt labels)
 PACKAGE_ELEMENTS = {"10", "11", "13", "15", "16", "17", "21"}               # lot, dates, serial: they change with every package
 HIBC_PRIMARY = re.compile(r"^\+([A-Z][A-Z0-9]{3})([A-Z0-9]{1,18})(\d)(?:/.*|.)$")   # "+" labeler, product number, unit; check character or "/" lot
+REF_AND_LOT = re.compile(r"^([A-Z]\d{4}[A-Z]{1,2})[\s\x1d]+(\d{12,20})$")   # one barcode holding both, as New England Biolabs prints it
 LONG = 20                                   # longer codes are internal numbers (Starlab, Eppendorf "9091020115..."), not a REF
 LOT_FIELD = re.compile(r"\b(lot|batch)", re.I)                             # a field that holds lot numbers, by its key or label
 UNSURE = "a REF or a lot number? Check against the box"
@@ -101,6 +104,8 @@ def keys(text):
     text = (text or "").strip()
     if not text:
         return []
+    if m := REF_AND_LOT.match(text):
+        return [m.group(1)]
     if "(" in text:
         found = gs1(text)
         if product_elements(found):
@@ -149,6 +154,9 @@ def classify(text):
     t = (text or "").strip()
     if not t:
         return []
+    if m := REF_AND_LOT.match(t):
+        return [(m.group(1), True, "product number; the lot printed with it is left out"),
+                (m.group(2), False, "lot number: it changes with every package")]
     if "(" in t:
         found = gs1(t)
         out = [(found[a], True, "product code (GTIN), from a GS1 code") if a == "01" else
@@ -310,7 +318,8 @@ def register(app, c):
             return RedirectResponse(f"/r/{opens[0]['id']}", 303)
         scannable = types(store, user)
         add = [(s, n) for s, n in scannable if store.can_create(user, s)]
-        return c.render(request, "scan.html", codes=codes, hits=hits, add=add, prefill=prefill(codes), types=len(scannable),
+        return c.render(request, "scan.html", codes=codes, hits=hits, add=add, prefill=prefill(codes), usable=bool(candidates(codes)),
+                        types=len(scannable),
                         link_types=",".join(s for s, _ in scannable))
 
     def link_target(user, rid):

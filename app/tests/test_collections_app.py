@@ -108,7 +108,7 @@ class Collections(Base):
         key = f"ST-P2~{self.alice['uid']}"                                                 # her second: each person counts their own
         self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{key}"))
         page = self.a.get(f"/r/{key}").text
-        self.assertIn('Created <code class="rid">ST-P2</code> in your collection.', page)    # people see ST-P2, not the key
+        self.assertIn('Created <code class="rid personal" title="In your collection">ST-P2</code> in your collection.', page)    # people see ST-P2, not the key
         self.assertEqual(leaked_keys(page), [])
         r = self.post(self.a, "/t/strain/new", {"name": "in the lab"})
         self.assertEqual(r.headers["location"], f"/r/ST-{self.store.records[self.lab]['legacy_id'] + 1}")

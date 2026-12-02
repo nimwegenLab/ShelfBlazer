@@ -181,7 +181,10 @@ def _problems(env, actor, slug, name, raw, notes, rec=None, personal=False):
         for f in store.schemas[slug]["fields"]:
             if f.get("required") and f["key"] != "name" and f["key"] not in fields and not f.get("hidden") and f["key"] not in errors:
                 errors[f["key"]] = "required"
-    return fields, errors, (_review(env, actor, slug, name, fields, notes, rec["id"] if rec else None) if not errors else [])
+    found = _review(env, actor, slug, name, fields, notes, rec["id"] if rec else None) if not errors else []
+    if personal and rec is None and not errors and (warn := checks.personal_finding(store, slug)):
+        found = [_finding(warn)] + found
+    return fields, errors, found
 
 
 def _new_findings(before, after):
@@ -192,7 +195,7 @@ def _new_findings(before, after):
 
 
 def _blocking(findings):
-    return [f for f in findings if f["kind"] == "duplicate"]
+    return [f for f in findings if f["kind"] == "duplicate" or f.get("detail") == checks.PERSONAL_KIND]
 
 
 # ----------------------------------------------------------------------------- read tools
@@ -465,7 +468,8 @@ def create_record(env, actor, type: str, name: str, fields: dict | None = None, 
         return {"created": False, "errors": errors, "findings": findings}
     if _blocking(findings) and not confirm_duplicates:
         return {"created": False, "needs_confirmation": True, "findings": findings,
-                "message": "A possible duplicate exists. Show it to the person; if it is a new stock, call again with confirm_duplicates=true."}
+                "message": "Show the findings to the person. A possible duplicate: if it is a new stock, call again with confirm_duplicates=true. "
+                           "A warning about keeping this type in a personal collection: if the person still wants that, call again with confirm_duplicates=true."}
     raw, _ = _raw(env, slug, fields)
     rid = env.store.create(slug, actor, name, raw, notes, personal=collection == "mine")
     return {"created": True, "id": rid, "collection": collection, "findings": findings, "version": env.store.records[rid]["_version"]}

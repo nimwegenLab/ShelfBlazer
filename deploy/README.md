@@ -16,11 +16,19 @@ Generic, site-independent files. Anything that names a host, a user, a path or a
    `X-Forwarded-For` must be **overwritten** with the client address (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`, not
    `$proxy_add_x_forwarded_for`): the app trusts the header and takes its first address, so an appended header lets a client choose
    its own address and get around the login throttling. Caddy's `reverse_proxy` does this by default.
-   If the MCP endpoint is enabled (`SHELFBLAZER_MCP=1` in the container's environment), `/mcp` needs nothing special from the proxy: answers are plain JSON, no streaming or buffering setting. Its token handling was reviewed (design section 18). It is off unless switched on, and what an assistant reads goes to the person's AI account, so keep nothing confidential in records.
+   The MCP endpoint `/mcp` (on unless `SHELFBLAZER_MCP=0` is in the container's environment) needs nothing special from the proxy: answers are plain JSON, no streaming or buffering setting. Its token handling was reviewed (design section 18). What an assistant reads goes to the person's AI account, so keep nothing confidential in records, or switch the endpoint off.
 2. A host folder for the runtime home (`data/` and `instance/`), owned by the user the container runs as (`SB_UID`, `SB_GID`).
 3. Create the data once on the server: `shelfblazer init-data --empty` (then `set-password admin`), or copy an existing `data/` and `instance/`. Never copy over a live instance.
 4. Load the image, set `.env`, start with `compose.proxy.yaml`, check `curl http://127.0.0.1:8000/login` returns 200.
 5. Back up the runtime home (see `docs/design.md`, sections 11 and 16.5).
+
+## Several groups on one server
+
+Run one instance per group: each has its own records, accounts, administrators and backups, and nothing is shared but the image.
+1. A folder per group, each with its own runtime home and its own `.env` (`SB_HOME`, and a different `SB_PORT`: 8001, 8002, ...).
+2. Start each with its own project name, so Compose keeps them apart: `docker compose -p group-a -f compose.proxy.yaml --env-file group-a/.env up -d`.
+3. Give each group its own host name in the proxy (`group-a.example.org` to `127.0.0.1:8001`, and so on). A path such as `example.org/group-a/` does not work: the pages use links from the root of the site.
+4. Back each one up on its own. An instance takes about 100 MB of memory with a few thousand records.
 
 ## Releasing
 Versions follow [Semantic Versioning](https://semver.org) (see `CHANGELOG.md`). To release:
