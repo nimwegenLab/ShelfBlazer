@@ -4,7 +4,7 @@ import secrets, time
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from shelfblazer import perms
+from shelfblazer import copylink, perms
 from shelfblazer.auth import (ADMIN_TOKEN_MAX_DAYS, TOKEN_DEFAULT_DAYS, TOKEN_MAX_DAYS, check_password_strength)
 
 APPEARANCES = ("auto", "day", "night")   # colour mode; auto follows the system setting
@@ -113,6 +113,9 @@ def register(app, c):
         if tab == "assistant" and not c.mcp:
             raise HTTPException(404, "the AI assistant is not enabled")
         extra = {}
+        if tab == "general":
+            extra = dict(copy_current=copylink.format_of(u), copy_formats=[
+                (k, copylink.LABELS[k], copylink.texts(k, "AB-12", "AB-12", "Example name")[0].replace(copylink.ORIGIN, "https://…")) for k in copylink.FORMATS])
         if tab == "assistant":
             when = lambda ts: time.strftime("%d %b %Y", time.localtime(ts)) if ts else "never"
             extra = dict(tokens=[dict(t, expires_text=when(t["expires"]), used_text=when(t["last_used"])) for t in users.tokens_of(u["username"])],
@@ -171,6 +174,19 @@ def register(app, c):
             users.set_collection_visible(u["username"], slug, f"visible_{slug}" in form)
         flash(request, "Saved.")
         return RedirectResponse("/me#collections", 303)
+
+    @app.post("/me/copy-format")
+    async def me_copy_format(request: Request):
+        """How the "copy link" buttons write a record (copylink.py); stored with the account."""
+        u = need_user(request)
+        form = await request.form()
+        check_csrf(request, form)
+        try:
+            users.set_copy_format(u["username"], str(form.get("copy_format", "")))
+        except ValueError:
+            raise HTTPException(400, "Choose one of the offered forms.")
+        flash(request, "Saved.")
+        return RedirectResponse("/me#copying", 303)
 
     @app.post("/me/password")
     async def me_password(request: Request):

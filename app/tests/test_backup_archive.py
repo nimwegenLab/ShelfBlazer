@@ -79,6 +79,13 @@ class ArchiveTests(unittest.TestCase):
         if self.lfs:                                                                      # the real file, not an LFS pointer
             self.assertEqual((restored / "data" / "data" / "files" / "IT-1" / "a.bin").read_bytes(), self.attachment)
 
+    def test_it_works_when_started_outside_any_git_repository(self):
+        # cron and a forced ssh command start in a home folder; "git bundle verify" alone needs a repository around it
+        env = {**self.env, "GPG_RECIPIENT": RECIPIENT, "GIT_CEILING_DIRECTORIES": str(self.root.parent)}
+        r = subprocess.run(["bash", str(BACKUP), str(self.home), "-"], capture_output=True, env=env, cwd=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout)
+
     def test_retention_keeps_recent_and_first_of_month_archives(self):
         today = datetime.datetime.now(datetime.timezone.utc).date()
         def first_of_month(months_back):
@@ -169,6 +176,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.archives(), [f"shelfblazer-{today}.tar.gz.gpg"])
         self.assertTrue((self.dest / "last-archive").exists())
         (archive,) = list(self.dest.glob("shelfblazer-*.tar.gz.gpg"))
+        # the size reported is the file's length: disk usage can still read 0 just after writing on a network file system
+        self.assertEqual((self.dest / "last-archive").read_text().split()[2:], [str((archive.stat().st_size + 1023) // 1024), "KB"])
         restored = self.root / "restored"
         r = subprocess.run(["bash", str(RESTORE), str(archive), str(restored)], capture_output=True, text=True, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)

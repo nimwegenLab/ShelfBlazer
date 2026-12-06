@@ -17,7 +17,7 @@ class TestMenuAndMarkup(Base):
         self.assertRegex(page, r'<a href="/t/strain"[^>]*aria-current="page"')
         self.assertNotRegex(page, r'<a href="/t/plasmid"[^>]*aria-current')
         self.assertRegex(c.get("/r/ST-1").text, r'<a href="/t/strain"[^>]*aria-current="page"')
-        self.assertNotIn("Search</a>", page)
+        self.assertIn('class="navsearch" href="/"', page)                              # Search is the first entry of the menu (design D49)
         self.assertIn('<a class="brand" href="/">', page)
         self.assertIn("Sign out", page)
         self.assertIn('<script src="/static/app.js">', page)
@@ -130,7 +130,8 @@ class TestMenuAndMarkup(Base):
         self.create("alice", name="s1")
         c = self.client("alice")
         nav = re.search(r"<nav.*?</nav>", c.get("/t/strain").text, re.S).group(0)
-        self.assertNotIn("<svg", nav)
+        self.assertEqual(nav.count("<svg"), 1)                                             # the magnifier of Search, nothing else (Scan has one too, where it is set up)
+        self.assertIn("icons.svg#magnifying-glass", nav)
         self.assertIn('class="card"', c.get("/").text)
         self.assertEqual(c.get("/").text.count("icons.svg#bacterium"), 1)                 # the Strain tile
         self.assertRegex(c.get("/t/strain").text, r"<h1><svg[^>]*><use href=\"/static/icons.svg#bacterium\"")

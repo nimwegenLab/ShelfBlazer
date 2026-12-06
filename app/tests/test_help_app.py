@@ -134,7 +134,7 @@ class Help(Base):
         first = page.index('id="p-find"')
         self.assertEqual([m for m in re.findall(r'<h3 id="([^"]+)">', page[:first])], [])      # nothing loose between the summary and part 1
         self.assertEqual(re.findall(r'<h3 id="([^"]+)">', page),
-                         ["finding", "duplicates", "adding", "importing", "ids", "links", "editing", "history", "bulk", "scan"])
+                         ["finding", "keys", "duplicates", "adding", "importing", "ids", "links", "editing", "history", "bulk", "scan"])
 
     def test_headings_are_larger_than_the_text_they_head(self):
         from test_app import read

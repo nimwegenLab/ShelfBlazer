@@ -43,7 +43,7 @@ if [ -n "${PULL_COMMAND:-}" ]; then $PULL_SSH "$TARGET" "$PULL_COMMAND" > "$TMP"
 [ "$(wc -c < "$TMP")" -gt 200 ] || die "the archive from $TARGET is empty or too small ($(wc -c < "$TMP") bytes)"
 chmod 600 "$TMP"
 mv "$TMP" "$DEST/$NAME"
-echo "$(date -u +%FT%TZ) $NAME $(du -k "$DEST/$NAME" | cut -f1) KB" > "$DEST/last-archive"
+echo "$(date -u +%FT%TZ) $NAME $(( ($(wc -c < "$DEST/$NAME") + 1023) / 1024 )) KB" > "$DEST/last-archive"
 
 # retention: every archive for KEEP_DAILY days, then only those made on the 1st of a month, for KEEP_MONTHLY months
 days_ago() { date -u -d "$1 days ago" +%F 2>/dev/null || date -u -v-"$1"d +%F; }

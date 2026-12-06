@@ -7,4 +7,8 @@
 {% for s, n in my_nav %}<label class="chk"><input type="checkbox" name="visible_{{ s }}"{% if user.hidden_collections is not defined or s not in user.hidden_collections %} checked{% endif %}> My {{ n|lower }}s: visible to others</label>{% endfor %}
 <p class="muted small">Unchecked, only you and administrators see them in the app. This is not secrecy: the data repository and its backups still hold everything, so keep nothing confidential here.</p>
 <button class="primary">Save</button></form>{% endif %}
+<h2 id="copying">Copying links</h2><form method="post" action="/me/copy-format" class="card-form"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+<p class="muted small">The copy button next to a record, and the Option+Enter key in the search results, put this on the clipboard. Paste it into your notes. Links are also pasted as real links into editors that show them, such as Confluence or Word.</p>
+{% for key, label, example in copy_formats %}<label class="chk"><input type="radio" name="copy_format" value="{{ key }}"{% if key == copy_current %} checked{% endif %}> {{ label }}: <code>{{ example }}</code></label>{% endfor %}
+<button class="primary">Save</button></form>
 {% endblock %}

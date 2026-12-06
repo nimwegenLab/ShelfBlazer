@@ -31,7 +31,7 @@ EXEMPT = {
     "/admin/types/{slug}/delete": "administrators", "/admin/types/{slug}/preview": "administrators",
     "/admin/types/{slug}/import": "only redirects to /t/{slug}/import",
     "/t/{slug}/new": "a form for a new record (its links are checked by test_a_link_to_a_hidden_record_is_refused)",
-    "/me/tokens": "the person's own tokens", "/me/tokens/{tid}/revoke": "the person's own tokens", "/bulk/undo": "reverts the person's own bulk commit", "/me/collections": "the person's own settings",
+    "/me/tokens": "the person's own tokens", "/me/tokens/{tid}/revoke": "the person's own tokens", "/bulk/undo": "reverts the person's own bulk commit", "/me/collections": "the person's own settings", "/me/copy-format": "the person's own settings",
     "/help": "the shared text and the lab's own section; IDs in it link only to records the viewer may see (test_help_app)", "/admin/help": "administrators, who see everything",
     "/static": "files of the app", "/version": "no records", "/t/{slug}/import/template": "column titles of a type, no records",
 }

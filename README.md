@@ -35,7 +35,7 @@ already there, nobody's records quietly overwritten. ShelfBlazer is built around
 1. **The ID is the address. No virtual storage.** Write the ID on the tube, box or bottle and shelve it in ID order. That's it: no on-screen freezers to keep in step with the real ones. For things that shouldn't be shelved by number, a type can get a simple storage field: the exception, not the rule.
 2. **Plain files, full history.** Every record is a small text file in a git repository: no database, no lock-in. Each change is kept under the name of whoever made it, nothing is ever deleted, and a backup is a `git push`.
 3. **Just tell the assistant.** *"Add these twenty samples from my table."* Your own Claude Code (or any MCP client) fills in the fields, follows your group's naming habits, spots duplicates and asks when in doubt. It's the way we recommend. Filling in the form by hand works too, with the same warnings before you save.
-4. **Browse at your desk or at the bench.** Typo-friendly search, linked records and, optionally, barcodes: scan a label to jump to its entry, or to start a new one with the code already filled in.
+4. **Browse at your desk or at the bench.** Typo-friendly search you can drive from the keyboard, and a one-key copy of a record's link for your notes. Follow links from one record to the next, and back (a strain to its plasmid, a sample to its strain). Optionally, barcodes: scan a label to jump to its entry, or to start a new one with the code already filled in.
 5. **Shared by default, personal when you need it.** Everything goes to the group's collection. Where it makes sense, people can also keep items of their own, and share them when they're ready.
 6. **Your entries stay yours.** Everyone can read them; only you (or an admin) can change them, unless your group decides otherwise.
 
@@ -80,6 +80,7 @@ Accounts created without a password get a one-time set-password link from an adm
 | Feature | What you get |
 |---|---|
 | **Search and lists** | Per type: live search with typo tolerance, ID ranges (`AB-1, AB-3..AB-5`), sequence search where switched on, filters, sortable columns, table or cards |
+| **Keys and notes** | Move through search results with ↓ ↑ and Enter, and put a record's link and name on the clipboard with one key, ready to paste into your notes (Markdown, or a real link in Confluence or Word). You choose the form on your account page |
 | **Records** | Fields, notes, files, picture, what links here, and the full history |
 | **AI assistant** (optional) | Search, add, edit, archive and import through your own Claude Code, as yourself. [Setup](#connecting-an-ai-assistant-mcp) |
 | **Checks before saving** | Possible duplicates and your group's naming conventions, with suggested fixes. [Rules](#checks-before-saving) |
@@ -95,6 +96,7 @@ A feature you need is missing? Check the [roadmap](ROADMAP.md), or [build it wit
 
 - **Lists** per type: live search with typo tolerance (an exact ID jumps to the record; a list of IDs and ranges, `1, 3-5` or `AB-1, AB-3..AB-5`, shows exactly those), owner and archived filters, sortable columns, table or cards. Sort and view are remembered per browser.
 - **Home:** the types as tiles and recent activity, read from the git history. Its search takes full IDs and ranges of any type (`AB-1, CD-3..CD-5`).
+- **Keys and copying:** in the results of Home and of the lists, ↓ and ↑ highlight a result while the focus stays in the search box, Option+↓ and Option+↑ jump between types, Enter opens (Command+Enter in a new tab), Option+Enter copies the link, Esc lets go (the Help page has the full list). Every result and every record also has a *Copy link* button; each person chooses on the account page whether it copies link and name, link only, ID and name, or ID only. Results follow the order of the menu.
 - **Record pages:** fields, notes (a safe Markdown subset; record IDs become links), files, what links here, and the history. Each history entry opens the record as that commit saved it.
 - **Forms:** reference picker for links, Save and add another, new choice options and storage places typed in place (saved with the record, in the same commit, only if the record is valid).
 - **Item types are yours:** fields, choices, links between records, calculated fields, colours, icons and permissions, all edited on the Types page. Nothing is tied to one kind of item.
@@ -322,7 +324,7 @@ python3 -m venv .venv
 
 | Path | What it is |
 |---|---|
-| `packages/shelfblazer/` | **Core package** (no web code). `store.py` (records, type definitions, counters, git commits under a file lock), `recordfile.py` (the file format), `fields.py` (what each field setting does, value checks), `perms.py` (permission rules), `schema_edit.py` (editing type definitions), `formula.py` (calculated fields), `auth.py` (accounts), `search.py`, `seqsearch.py`, `export.py`, `uploads.py`, `markdown.py`, `checks.py` (checks before saving), `helptext.py` (the group's Help section) |
+| `packages/shelfblazer/` | **Core package** (no web code). `store.py` (records, type definitions, counters, git commits under a file lock), `recordfile.py` (the file format), `fields.py` (what each field setting does, value checks), `perms.py` (permission rules), `schema_edit.py` (editing type definitions), `formula.py` (calculated fields), `auth.py` (accounts), `search.py`, `seqsearch.py`, `export.py`, `uploads.py`, `markdown.py`, `checks.py` (checks before saving), `helptext.py` (the group's Help section), `copylink.py` (what the copy buttons put on the clipboard) |
 | `app/shelfblazer_app/` | **Web app**. `web.py` (builds the app and the helpers every page uses), `lists.py` (home, search, list pages), `records.py` (record pages, forms), `cells.py` (how values show on pages and in forms), `middleware.py` (body limit, security headers, error pages), `views.py` (icons, colours, times), `accounts.py` (sign-in, sign-up, your account), `help.py` (the Help page and its editor), `users_admin.py`, `types_admin.py`, `bulk.py`, `records_import.py`, `export.py`, `files.py`, `cli.py` (the `shelfblazer` command), `templates/`, `static/` |
 | `packages/tests/`, `app/tests/` | Core unit tests; app tests (HTTP and command line) |
 | `deploy/`, `Dockerfile` | Container image and compose files; see [deploy/README.md](deploy/README.md) |

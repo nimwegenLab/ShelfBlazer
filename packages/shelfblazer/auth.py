@@ -6,6 +6,8 @@ tombstone (never reissued), so the history still reads "U7F3K2QA changed ST-12" 
 (docs/design.md, section 16.2)."""
 import contextlib, fcntl, hashlib, hmac, json, os, re, secrets, threading, time, unicodedata
 
+from . import copylink
+
 SCRYPT = dict(n=2**15, r=8, p=1, maxmem=96 * 1024 * 1024, dklen=32)
 USERNAME_RE = re.compile(r"^[a-z][a-z0-9_.-]{1,31}$")
 UID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"     # upper case: a user ID can never be mistaken for a username (always lower case)
@@ -240,6 +242,20 @@ class Users:
                 u["hidden_collections"] = sorted(hidden)
             else:
                 u.pop("hidden_collections", None)
+
+    def set_copy_format(self, username, fmt):
+        """How this person's "copy link" buttons write a record (see copylink). Stored with the account, so it follows them to every
+        browser and device; the default is not stored."""
+        if fmt not in copylink.FORMATS:
+            raise ValueError(f"unknown copy format: {fmt!r}")
+        with self._txn() as d:
+            u = d["users"].get(username.lower())
+            if not u:
+                raise KeyError(username)
+            if fmt == copylink.DEFAULT:
+                u.pop("copy_format", None)
+            else:
+                u["copy_format"] = fmt
 
     @staticmethod
     def collection_visible(u, type_slug):

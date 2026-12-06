@@ -64,7 +64,7 @@ if [ "$STDOUT" = 1 ]; then TMP=""; elif [ "$REMOTE" = 1 ]; then TMP="$STAGE/$NAM
 
 # the git history as one consistent file (the repository may change while we run; a bundle is a snapshot)
 git -C "$HOME_DIR/data" bundle create "$STAGE/data.bundle" --all >/dev/null 2>&1 || die "git bundle failed"
-git bundle verify "$STAGE/data.bundle" >/dev/null 2>&1 || die "the git bundle does not verify"
+git -C "$HOME_DIR/data" bundle verify "$STAGE/data.bundle" >/dev/null 2>&1 || die "the git bundle does not verify"
 {
   echo "created: $(date -u +%FT%TZ)"
   echo "head: $(git -C "$HOME_DIR/data" rev-parse HEAD)"

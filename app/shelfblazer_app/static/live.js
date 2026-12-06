@@ -4,7 +4,12 @@
 (function () {
   var form = document.querySelector("form[data-live]"), box = document.getElementById("results");
   if (!form || !box) return;
-  var field = form.querySelector("input[type=search]"), timer = null, seq = 0, last = null;
+  var field = form.querySelector("input[type=search]"), timer = null, seq = 0, last = null, inflight = 0;
+
+  // results.js asks whether an update is still coming (typing waiting to be sent, or an answer not back yet) before it acts on the
+  // results, and waits for "results-settled" when so: a key pressed right after typing then acts on the new results, not the old ones.
+  window.sbLiveBusy = function () { return timer !== null || inflight > 0; };
+  function settled() { if (!window.sbLiveBusy()) document.dispatchEvent(new CustomEvent("results-settled")); }
 
   function target() {
     var p = new URLSearchParams(), path = form.getAttribute("action") || window.location.pathname;
@@ -12,9 +17,11 @@
     return path + "?" + p.toString();
   }
   function refresh() {
+    clearTimeout(timer); timer = null;
     var u = target();
-    if (u === last) return;
+    if (u === last) { settled(); return; }
     var mine = ++seq;
+    inflight++;
     fetch(u, { credentials: "same-origin", headers: { Accept: "text/html", "X-Live": "1" } }).then(function (r) {
       if (r.redirected || !r.ok) return null;                              // an exact ID jumps on Enter only; errors leave the page alone
       return r.text();
@@ -28,7 +35,7 @@
       last = u;
       window.history.replaceState(null, "", u);
       document.dispatchEvent(new CustomEvent("results-updated"));
-    }).catch(function () { /* offline or server error: keep what is shown */ });
+    }).catch(function () { /* offline or server error: keep what is shown */ }).then(function () { inflight--; settled(); });
   }
   function soon() { clearTimeout(timer); timer = setTimeout(refresh, 180); }
 
@@ -47,5 +54,5 @@
   form.querySelectorAll("select, input[type=checkbox]").forEach(function (el) { el.addEventListener("change", refresh); });
   var mmBox = form.querySelector("input[name=mm]");
   if (mmBox) mmBox.addEventListener("input", soon);
-  form.addEventListener("submit", function () { clearTimeout(timer); });
+  form.addEventListener("submit", function () { clearTimeout(timer); timer = null; });
 })();

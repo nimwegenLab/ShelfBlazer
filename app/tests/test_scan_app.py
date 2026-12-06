@@ -338,7 +338,8 @@ class Scan(Base):
 
     def test_the_header_has_a_scan_button_on_every_page_when_a_type_is_set_up_for_it(self):
         self.assertIn('class="headscan" href="/?scan=1"', self.c.get("/t/strain").text)
-        self.assertRegex(self.c.get("/t/strain").text, r'<nav aria-label="Main">\s*<a class="navscan" href="/\?scan=1"')   # first in the sidebar
+        self.assertRegex(self.c.get("/t/strain").text, r'class="headscan" href="/\?scan=1".*?</a><a class="headsearch" href="/".*?</a><button type="button" class="menu-toggle"')   # Scan, Search, Menu: the same on every page
+        self.assertRegex(self.c.get("/t/strain").text, r'<nav aria-label="Main">\s*<a class="navsearch" href="/"[^>]*>.*?</a><a class="navscan" href="/\?scan=1"')   # Scan comes right after Search at the top of the sidebar
         self.store.save_schema("consumable", schema(permissions={"read": "admin"}), self.root)
         self.assertNotIn('class="headscan"', self.c.get("/t/strain").text)
 

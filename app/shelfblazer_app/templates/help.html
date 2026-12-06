@@ -4,7 +4,7 @@
 <div class="toc" role="navigation" aria-label="On this page">
 {% if lab_body is not none %}<p><a href="#lab">{{ lab_title }}</a></p>{% endif %}
 <ol>
-<li><a href="#p-find">Find something</a><span class="sub">Home and lists</span></li>
+<li><a href="#p-find">Find something</a><span class="sub"><a href="#finding">Home and lists</a> · <a href="#keys">Keys and copying</a></span></li>
 <li><a href="#p-add">Add something</a><span class="sub"><a href="#duplicates">Search first</a>{% if mcp_enabled %} · <a href="#assistant">AI assistant</a>{% endif %} · <a href="#adding">The form</a> · <a href="#importing">Spreadsheet</a> · <a href="#ids">IDs</a> · <a href="#links">Links</a></span></li>
 <li><a href="#p-change">Change or retire something</a><span class="sub"><a href="#editing">Who can change what</a> · <a href="#history">History and undo</a></span></li>
 <li><a href="#p-many">Many at once</a><span class="sub"><a href="#bulk">Change several at once</a>{% if can_scan %} · <a href="#scan">Scanning</a>{% endif %}</span></li>
@@ -34,6 +34,20 @@
 {% if mcp_enabled %}<li><strong>Your AI assistant</strong> can search too, in plain words: <a href="#assistant">see below</a>.</li>{% endif %}
 {% if sequences %}<li><strong>Sequences:</strong> where a type has one, tick <em>sequence</em> and paste at least 6 bases: both strands are searched, <em>Mismatches</em> allows a few differences.</li>{% endif %}
 </ul>
+
+<h3 id="keys">Keys and copying</h3>
+<p>You can work through the search results without leaving the search box. Type, then:</p>
+<table class="keys"><tbody>
+<tr><th><kbd>↓</kbd> <kbd>↑</kbd></th><td>Highlight the next or previous result. The “Show all” links are part of the way.</td></tr>
+<tr><th><kbd>Option</kbd>+<kbd>↓</kbd> <kbd>Option</kbd>+<kbd>↑</kbd></th><td>Jump to the next or previous type.</td></tr>
+<tr><th><kbd>Enter</kbd></th><td>Open the highlighted result. With nothing highlighted, Enter works as before: it opens the entry when you typed a full ID, and it takes a scanned code.</td></tr>
+<tr><th><kbd>Command</kbd>+<kbd>Enter</kbd></th><td>Open the highlighted result in a new tab.</td></tr>
+<tr><th><kbd>Option</kbd>+<kbd>Enter</kbd></th><td>Copy the link of the highlighted result. With nothing highlighted, the first result is copied.</td></tr>
+<tr><th><kbd>Esc</kbd></th><td>Remove the highlight. Anywhere else on the page, it takes you back to the search box.</td></tr>
+<tr><th><kbd>Tab</kbd></th><td>Works as everywhere: it moves to the next button or link on the page, not through the results.</td></tr>
+</tbody></table>
+<p class="muted small">On Windows and Linux, read <em>Alt</em> for Option and <em>Ctrl</em> for Command. Typing more letters starts again from the top of the new results. A line above the results reminds you of the keys that fit what is highlighted.</p>
+<p><strong>Copy:</strong> every result, and every entry, has a <em>Copy link</em> button. Paste it into your notes: it gives the ID, a link to the entry and its name, so that the note still makes sense later. Which form you get is your choice on your <a href="/me#copying">account page</a>: link and name, link only, ID and name, or ID only. Editors that show formatted text, such as Confluence and Word, receive a real link.</p>
 
 <h2 class="part" id="p-add">Add something</h2>
 <h3 id="duplicates">Search first</h3>

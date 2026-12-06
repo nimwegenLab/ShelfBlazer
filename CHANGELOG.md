@@ -9,6 +9,25 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Added
+- **A Search entry** with a magnifier at the top of the menu, above Scan. On phones, a grey magnifier button sits in the header between Scan and the menu button, in the same place on every page; on Home it puts the cursor in the search box.
+- **Keys in the search results.** On Home and in the lists, ↓ and ↑ highlight a result without leaving the search box, Option+↓ and Option+↑ (Alt on Windows and Linux) jump to the next or previous type, Enter opens it, Command+Enter (Ctrl) opens it in a new tab, Option+Enter copies its link and Esc takes the highlight away. A line above the results shows the keys that fit. With nothing highlighted, Enter works as before (a full ID or a scanned code opens the entry). The Help page lists the keys.
+- **Copy link buttons** on every result, in the lists and on each record page, for everybody. They put the ID, a link and the name on the clipboard, as Markdown; editors that show formatted text, such as Confluence and Word, get a real link. This is the way to bring a record into a note.
+- **Copy format** on the account page: link and name (the default), link only, ID and name, or ID only. It is kept with the account, so it follows the person to every browser and device.
+
+### Changed
+- Search results on Home follow the order of the menu: the lab's types, then *My collection*, then other people's collections. Before, the order was the order the types were created in.
+
+### Fixed
+- `deploy/backup-archive.sh` failed with "the git bundle does not verify" when started outside a git repository, as cron and a forced ssh command do. Copy the new script to the server.
+- `deploy/pull-archive.sh` could report an archive as `0 KB` in `last-archive` on a network file system. It now reports the file's length.
+
+### Upgrading
+- No change to records, type definitions or accounts.
+- Copy `deploy/backup-archive.sh` and `deploy/pull-archive.sh` again to the places that run them (see the Fixed notes above).
+
 ## [0.4.4] - 2026-12-02
 
 ### Changed

@@ -27,7 +27,7 @@ class Collections(Base):
     def test_the_menu_has_a_my_collection_part_only_for_types_that_allow_it(self):
         nav = re.search(r"<nav.*?</nav>", self.a.get("/").text, re.S).group(0)
         self.assertRegex(nav, r'<span class="navhead">My collection</span><a href="/t/strain\?c=mine" data-hue="1">Strains</a>')
-        self.assertRegex(nav, r'<nav[^>]*>\s*<span class="navhead">Lab collection</span><a href="/t/strain"')
+        self.assertRegex(nav, r'<nav[^>]*>\s*<a class="navsearch"[^>]*>.*?</a><span class="navhead">Lab collection</span><a href="/t/strain"')
         self.assertNotIn("/t/plasmid?c=mine", nav)                                        # plasmids do not allow it
         self.assertIn('<a href="/t/plasmid" data-hue="2">Plasmids</a>', nav)              # the lab's types are as before
         self.assertIn('aria-current="page">Strains</a>', re.search(r"<nav.*?</nav>", self.a.get("/t/strain?c=mine").text, re.S).group(0).split("My collection")[1])
@@ -309,7 +309,7 @@ class PersonalNumbers(Base):
         self.assertEqual([(d["id"], d["label"]) for d in bobs], [(self.ka, "ST-P1[AA]")])
 
     def test_the_history_names_the_record_as_people_read_it(self):
-        page = self.text(self.b.get(f"/r/{self.ka}"))
+        page = html.unescape(re.sub(r' data-copy-\w+="[^"]*"', "", self.b.get(f"/r/{self.ka}").text))      # the copy button's data holds the key, like an address
         self.assertRegex(re.sub(r"<[^>]+>", " ", page), r"ST-P1\[AA\]\s*: create by Alice A")
         self.assertNotIn(self.alice["uid"], re.sub(r'(href|data-href|value|action|data-owner)="[^"]*"', "", page))        # no user ID shows either
 
