@@ -1,7 +1,11 @@
 # Changelog
 
 ShelfBlazer follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
-Until 1.0, a MINOR release may add features or change behaviour, and PATCH releases are fixes and small additions that need nothing from the person upgrading.
+Until 1.0, the number follows what the person upgrading has to know:
+- A **MINOR** release (`0.x.0`) brings a new capability (the AI assistant, personal collections), or needs something from the person upgrading: a change to the format in `data/`, a new setting they must make.
+- A **PATCH** release (`0.x.y`) is everything else: fixes, and improvements to what is already there (keys, buttons, wording, scripts) that need nothing from the person upgrading, even when people notice them.
+- When unsure, take PATCH.
+
 A change to the record or type-definition format in `data/` always gets an **Upgrading** note.
 
 To release: set the same version in `app/pyproject.toml` and `packages/pyproject.toml`, add a section below, commit, then tag `vMAJOR.MINOR.PATCH`.
@@ -9,7 +13,7 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-06
+## [0.4.5] - 2026-12-06
 
 ### Added
 - **A Search entry** with a magnifier at the top of the menu, above Scan. On phones, a grey magnifier button sits in the header between Scan and the menu button, in the same place on every page; on Home it puts the cursor in the search box.

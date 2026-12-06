@@ -32,6 +32,7 @@ Run one instance per group: each has its own records, accounts, administrators a
 
 ## Releasing
 Versions follow [Semantic Versioning](https://semver.org) (see `CHANGELOG.md`). To release:
+0. Choose the number with the rule at the top of `CHANGELOG.md`: a new capability, or a step the person upgrading must take, is a MINOR release; anything else is a PATCH. When unsure, PATCH.
 1. Set the same `version` in `app/pyproject.toml` and `packages/pyproject.toml`, and add a `## [x.y.z]` section to `CHANGELOG.md` (a test checks both).
 2. Commit, then tag `vx.y.z`. On a tag, CI re-checks the tag against those files, builds the `linux/amd64` image, pushes `ghcr.io/<owner>/<repo>:x.y.z` and `:x.y`,
    and creates a GitHub Release holding `shelfblazer-x.y.z.tar.gz` with the changelog section as its notes.

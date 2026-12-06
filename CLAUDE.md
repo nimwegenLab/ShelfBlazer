@@ -8,6 +8,6 @@ ShelfBlazer is written by Claude Code. These are the house rules; the README exp
 - **Nothing is tied to one group.** Behaviour comes from type settings, never from field or type names; a group's wording goes in its data repository. `app/tests/test_generic_text.py` checks the pages.
 - **Records are never deleted** (archived instead), and every change is one git commit under the person who made it.
 - **Document what changes.** A line under *Unreleased* in `CHANGELOG.md` for anything a user or an administrator notices, with an *Upgrading* note when the format in `data/` changes. Update the README and `docs/design.md` where behaviour changes.
-- **Versions** are semantic and live in `app/pyproject.toml` and `packages/pyproject.toml`; a test checks that they agree with `CHANGELOG.md`.
+- **Versions** are semantic (the rule is at the top of `CHANGELOG.md`: a new capability or a step for the person upgrading is a MINOR release, anything else a PATCH) and live in `app/pyproject.toml` and `packages/pyproject.toml`; a test checks that they agree with `CHANGELOG.md`.
 - **Plain words** in pages, help and docs: short sentences, the person's point of view, no jargon where a common word works.
 - No secrets, personal data or host names in the repository.
