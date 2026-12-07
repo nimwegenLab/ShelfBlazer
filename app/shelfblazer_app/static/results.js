@@ -156,7 +156,14 @@
   // ---- the line of hints above the results (not on touch screens: the style sheet hides it) ----
   hint = document.createElement("p");
   hint.className = "keyhint"; hint.setAttribute("aria-hidden", "true");
-  box.parentNode.insertBefore(hint, box);
+  // In a narrow window the owner filter of a list has a line of its own (style sheet): the hints share it, on its left.
+  var pick = form.querySelector(".ownerfilter"), narrow = window.matchMedia("(max-width: 640px)");
+  function place() {
+    if (pick && narrow.matches) pick.insertBefore(hint, pick.firstChild);
+    else box.parentNode.insertBefore(hint, box);
+  }
+  place();
+  if (narrow.addEventListener) narrow.addEventListener("change", place);
   function k(text) { var el = document.createElement("kbd"); el.textContent = text; return el; }
   function say(text) {
     flash = text; clearTimeout(flashTimer);

@@ -10,7 +10,8 @@ class TestHome(Base):
             self.create("alice", name=n)
         self.create("alice", "plasmid", name="p")
         page = self.client("alice").get("/").text
-        self.assertRegex(page, r'<h1>Home <span class="muted count">2 types \u00b7 3 records</span></h1>')
+        self.assertRegex(page, r'<h1 class="sr">Search</h1>')
+        self.assertRegex(page, r'<p class="muted homecount">2 types \u00b7 3 records</p>')
         self.assertIn('placeholder="Search all records, or type an ID such as ST-2"', page)
         self.assertTrue(tags(page, "h2", class_="sec", _text=re.compile(r"^Record types$")))
         self.assertNotIn("Stocks", page)

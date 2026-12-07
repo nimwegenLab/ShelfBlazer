@@ -1,4 +1,4 @@
-// Live filtering: lists and the home search update while you type (and when Owner or "archived" change).
+// Live filtering: lists and the home search update while you type (and when Owner changes).
 // Progressive enhancement: the form still works without JavaScript (Enter / the button). The page is fetched as usual and only
 // the #results area (and the count) is swapped, so the server stays the single place that decides what matches.
 (function () {
@@ -13,7 +13,7 @@
 
   function target() {
     var p = new URLSearchParams(), path = form.getAttribute("action") || window.location.pathname;
-    new FormData(form).forEach(function (v, k) { p.set(k, v); });             // a repeated name (the fuzzy hidden + checkbox pair): the last one wins
+    new FormData(form).forEach(function (v, k) { p.set(k, v); });
     return path + "?" + p.toString();
   }
   function refresh() {
@@ -32,22 +32,16 @@
       box.innerHTML = fresh.innerHTML;
       var t = document.getElementById("total"), nt = doc.getElementById("total");
       if (t && nt) t.textContent = nt.textContent;
+      document.querySelectorAll("a[data-follow]").forEach(function (a) {   // links outside the results that carry the search
+        var n = doc.getElementById(a.id);
+        if (n) a.setAttribute("href", n.getAttribute("href"));
+      });
       last = u;
       window.history.replaceState(null, "", u);
       document.dispatchEvent(new CustomEvent("results-updated"));
     }).catch(function () { /* offline or server error: keep what is shown */ }).then(function () { inflight--; settled(); });
   }
   function soon() { clearTimeout(timer); timer = setTimeout(refresh, 180); }
-
-  // Sequence search (types that offer it): ticking "sequence" greys out and disables "fuzzy" and enables "mismatches", and back.
-  var seqBox = form.querySelector("input[name=seq]");
-  function sync() {
-    var on = seqBox.checked, fz = form.querySelector("input[name=fuzzy][type=checkbox]"), mm = form.querySelector("input[name=mm]");
-    fz.disabled = on; fz.parentNode.classList.toggle("off", on);
-    mm.disabled = !on; mm.parentNode.classList.toggle("off", !on);
-    if (field) field.placeholder = on ? field.getAttribute("data-ph-seq") : field.getAttribute("data-ph");
-  }
-  if (seqBox) seqBox.addEventListener("change", sync);                         // before the refresh below, so the new state is what is sent
 
   last = target();
   if (field) field.addEventListener("input", soon);

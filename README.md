@@ -94,7 +94,7 @@ A feature you need is missing? Check the [roadmap](ROADMAP.md), or [build it wit
 <details>
 <summary><b>Lists, records and forms</b> in detail</summary>
 
-- **Lists** per type: live search with typo tolerance (an exact ID jumps to the record; a list of IDs and ranges, `1, 3-5` or `AB-1, AB-3..AB-5`, shows exactly those), owner and archived filters, sortable columns, table or cards. Sort and view are remembered per browser.
+- **Lists** per type: live search with typo tolerance (an exact ID jumps to the record; a list of IDs and ranges, `1, 3-5` or `AB-1, AB-3..AB-5`, shows exactly those), an owner filter, sortable columns, table or cards. Archived records are left out, and a line under the results says how many can be shown. Selecting rows, importing and the view are in the list's *⋯* menu. Sort and view are remembered per browser.
 - **Home:** the types as tiles and recent activity, read from the git history. Its search takes full IDs and ranges of any type (`AB-1, CD-3..CD-5`).
 - **Keys and copying:** in the results of Home and of the lists, ↓ and ↑ highlight a result while the focus stays in the search box, Option+↓ and Option+↑ jump between types, Enter opens (Command+Enter in a new tab), Option+Enter copies the link, Esc lets go (the Help page has the full list). Every result and every record also has a *Copy link* button; each person chooses on the account page whether it copies link and name, link only, ID and name, or ID only. Results follow the order of the menu.
 - **Record pages:** fields, notes (a safe Markdown subset; record IDs become links), files, what links here, and the history. Each history entry opens the record as that commit saved it.
@@ -111,8 +111,8 @@ A feature you need is missing? Check the [roadmap](ROADMAP.md), or [build it wit
 <details>
 <summary><b>Import, bulk edit and export</b> in detail</summary>
 
-- **Import from CSV/TSV** (*Import…* beside *+ New* on a list, for anyone who may add records of the type; into the lab collection or into one's own). A row with an ID updates that record only if the person could edit it by hand. Upload a file with a header line, say what each column is (titles that match a field are chosen for you), see every row checked with the form's rules, then import it as one commit with Undo. A row with an ID updates that record, a row without one creates a new record; a blank cell leaves the field as it is; one bad row stops the whole import. Up to 5,000 rows and 1 MB per file; Excel files are saved as CSV or TSV first (the import page offers an empty template with the type's column titles). Person fields take a user name or ID.
-- **Bulk edit** (one commit, with Undo) and **export** to a tab-separated file, from the list's *Select* mode.
+- **Import from CSV/TSV** (*Import from a file…* in the *⋯* menu of a list, for anyone who may add records of the type; into the lab collection or into one's own). A row with an ID updates that record only if the person could edit it by hand. Upload a file with a header line, say what each column is (titles that match a field are chosen for you), see every row checked with the form's rules, then import it as one commit with Undo. A row with an ID updates that record, a row without one creates a new record; a blank cell leaves the field as it is; one bad row stops the whole import. Up to 5,000 rows and 1 MB per file; Excel files are saved as CSV or TSV first (the import page offers an empty template with the type's column titles). Person fields take a user name or ID.
+- **Bulk edit** (one commit, with Undo) and **export** to a tab-separated file, after *Select to edit or export* in the list's *⋯* menu.
 
 </details>
 
@@ -335,7 +335,13 @@ python3 -m venv .venv
 ```bash
 .venv/bin/python run_tests.py                 # both suites, one process per test file, as many at a time as there are cores
 .venv/bin/python run_tests.py import look     # only the test files whose name contains "import" or "look"
+.venv/bin/python run_tests.py --changed       # only what your uncommitted changes call for
+.venv/bin/python run_tests.py --since main    # the same, also counting the commits since "main" (any git point)
 ```
+
+`--changed` runs a web feature's own tests and a few checks of the whole project. A change to the core, to shared page code or to a path
+it does not know runs everything except the backup tests, which run only when `deploy/` changes. The lists are at the top of
+`run_tests.py`. It can miss a side effect, so run everything before a release (CI also does on every push to `main`).
 
 `run_tests.py` runs the same tests with the same flags as the two plain commands below, about four times faster on an 8-core machine
 (every test uses its own temporary folder and git repository, so files can run side by side; on a Mac whose `git` is the `/usr/bin/git` shim it also uses the real git, which

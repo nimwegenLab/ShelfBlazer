@@ -82,13 +82,13 @@ class TestLive(Base):
         b = js("bulk.js")
         self.assertIn('addEventListener("results-updated", initList)', b)             # new rows get their checkboxes wired up
 
-    def test_the_fuzzy_switch_is_inside_the_search_field_and_on_by_default(self):
-        page = self.c.get("/t/strain").text
-        self.assertRegex(page, r'<span class="searchbox(?: wide)?"><input type="search" name="q"[^>]*><input type="hidden" name="fuzzy" value="0">(?:<span class="fzs">)?<label class="fz"[^>]*><input type="checkbox" name="fuzzy" value="1" checked> fuzzy</label>(?:</span>)?</span>')
+    def test_close_spellings_are_on_by_default_and_the_choice_is_kept(self):
+        for url in ("/t/strain", "/"):
+            page = self.c.get(url).text                                              # no switch: nothing to set
+            self.assertFalse(tags(page, "input", type="checkbox", name="fuzzy"), url)
         off = self.c.get("/t/strain?fuzzy=0").text
-        self.assertNotRegex(off, r'name="fuzzy" value="1" checked')
+        self.assertTrue(tags(off, "input", type="hidden", name="fuzzy", value="0"))
         self.assertIn("fuzzy=0", off)                                              # sort and page links keep the choice
-        self.assertIn('name="fuzzy" value="0"><label class="fz"', self.c.get("/").text)
 
     def test_typos_are_found_only_while_fuzzy_is_on(self):
         self.create("alice", name="Ampicillin stock")

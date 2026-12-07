@@ -76,14 +76,14 @@ class Help(Base):
         self.assertNotIn("With your AI assistant", page)
 
     def test_the_sequence_search_is_described_only_where_a_type_has_a_sequence(self):
-        self.assertNotIn("paste at least 6 bases", self.text(self.a))
+        self.assertNotIn("Search sequences instead", self.text(self.a))
         dna = [dict(f, validate="dna") if f["key"] == "sequence" else f for f in PLASMID["fields"]]
         self.store.save_schema("plasmid", dict(PLASMID, fields=dna), self.root_user)
-        self.assertIn("paste at least 6 bases", self.text(self.a))
+        self.assertIn("Search sequences instead", self.text(self.a))
         for slug in ("strain", "plasmid"):
             self.store.delete_type(slug, self.root_user)
         self.store.save_schema("book", BOOK, self.root_user, create=True)
-        self.assertNotIn("paste at least 6 bases", self.text(self.a))
+        self.assertNotIn("Search sequences instead", self.text(self.a))
 
     def test_examples_come_from_the_types_of_the_instance(self):
         for slug in ("strain", "plasmid"):

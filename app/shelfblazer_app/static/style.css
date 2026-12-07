@@ -114,10 +114,16 @@ input:not([type=checkbox]):not([type=radio]),select{min-height:28px}
 input[type=checkbox],input[type=radio]{width:auto}input.mono{font-family:var(--mono)}
 .search,.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.search input[type=search],.tools input[type=search]{flex:1 1 280px;width:auto}
 .search select,.tools select{width:auto}.chk,.flt{display:flex;gap:6px;align-items:center;font-size:12px;line-height:16px;color:var(--muted)}
-.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:4px;overflow:hidden;margin-left:auto}.seg a{padding:4px 10px;text-decoration:none;color:var(--fg);font-size:13px;line-height:18px}
-.seg a[aria-current]{background:var(--c-ink,var(--fg));color:var(--on,var(--bg));font-weight:500}
+/* the ⋯ menu of a list: a <details> whose panel hangs under its button */
+.more{position:relative}.more>summary{list-style:none;justify-content:center;min-width:32px;font-size:16px}.more>summary::-webkit-details-marker{display:none}
+.morepop{position:absolute;right:0;top:100%;z-index:20;margin-top:4px;min-width:14rem;display:flex;flex-direction:column;padding:4px;background:var(--card);border:1px solid var(--line-strong);border-radius:6px}
+.morepop a,.morepop button{display:flex;align-items:center;justify-content:flex-start;min-height:32px;padding:4px 8px;border:0;border-radius:4px;background:none;color:var(--fg);font-size:13px;line-height:18px;font-weight:400;text-align:left;text-decoration:none;white-space:nowrap}
+.morepop a:hover,.morepop button:hover,.morepop a:focus-visible,.morepop button:focus-visible{background:var(--hover)}
+.searchnote{margin:0 0 8px;font-size:12px;line-height:16px}.textswitch{font-size:12px;line-height:16px}
 .card-form,form.edit{display:flex;flex-direction:column;gap:12px;max-width:640px}
 form.edit label,.card-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:16px;color:var(--muted)}
+/* new record: what to know before filling in the form, in one block as wide as the form */
+.addhints{max-width:640px;margin:0 0 16px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}.addhints p{margin:0}.addhints p+p{margin-top:4px}.addhints ul{margin:2px 0 0;padding-left:18px}.addhints strong{color:var(--fg);font-weight:600}
 form.edit label.bool{flex-direction:row;align-items:center;gap:8px}.checks{display:flex;flex-wrap:wrap;gap:4px 16px}.newopt{margin-top:4px}.checks[hidden],.newopt[hidden]{display:none}.mselect{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mselect select{width:auto}.chipx{border:0;background:none;color:inherit;padding:0 0 0 2px;cursor:pointer;font:inherit;line-height:16px}.err{color:var(--danger);font-size:12px}
 /* page title row: [icon] title count ........ button, then a 2px rule (type colour; accent in Classic; neutral on untyped pages) */
 .hero{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:0 0 8px;margin:0 0 12px;border-bottom:2px solid var(--c,var(--line-strong))}
@@ -171,9 +177,10 @@ a.rid:hover{text-decoration:underline}
 
 @media (max-width:640px){
   #list td,.res td{white-space:nowrap;max-width:15rem;overflow:hidden;text-overflow:ellipsis}ul.refs{columns:1}th,td{padding:8px}table.kv th{width:112px}
-  button,.btn,.seg a{min-height:36px}input:not([type=checkbox]):not([type=radio]),select{min-height:36px}.seg a{display:inline-flex;align-items:center}.seg{margin-left:0}.cards{grid-template-columns:repeat(2,1fr)}
+  .tools .searchbox{flex-basis:120px;min-width:0}.tools .flt,.tools .textswitch,.tools .ownerfilter{order:1}.tools .ownerfilter{flex-basis:100%;justify-content:flex-end}.tools select[name=owner]{max-width:100%}.ownerfilter .keyhint{flex:1 1 0;min-width:0;margin:0 8px 0 0}.ownerfilter .keyhint:not([hidden])~select{max-width:55%}
+  button,.btn,.morepop a{min-height:36px}input:not([type=checkbox]):not([type=radio]),select{min-height:36px}.cards{grid-template-columns:repeat(2,1fr)}
 }
-@media print{header,.tools,.modes,.looks{display:none}body{display:block}}
+@media print{header,.tools,.more,.modes,.looks{display:none}body{display:block}}
 
 /* reference picker (chips + type-ahead) */
 .pick{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;position:relative;border:1px solid var(--line-strong);border-radius:4px;background:var(--card);padding:2px 4px}
@@ -188,7 +195,7 @@ a.rid:hover{text-decoration:underline}
 /* bulk edit */
 /* bulk edit stays out of the way until "Select" is pressed (without scripting the checkboxes simply show) */
 html.js main:not(.selecting) .bulkbar,html.js main:not(.selecting) th.check,html.js main:not(.selecting) td.check{display:none}
-.selectbtn{display:none}html.js .selectbtn{display:inline-block;margin-left:.5rem}html.js main.selecting .selectbtn{display:none}
+.morepop .selectbtn{display:none}html.js .morepop .selectbtn{display:flex}html.js main.selecting .morepop .selectbtn{display:none}
 html.js .applybtn{display:none}                  /* live search applies every change by itself; the button is only for browsers without scripting */
 .bulkbar{display:flex;gap:.6rem;align-items:center;margin:.2rem 0 .5rem}.bulkbar .btn[disabled]{opacity:.5;cursor:default}
 th.check,td.check{width:28px;padding:0 2px;text-align:center}td.check label{display:block;padding:4px 6px;line-height:18px;cursor:pointer}
@@ -221,14 +228,13 @@ tr.archived td:not(.check),.rcard.archived>*:not(.stretch){opacity:.55}
 /* folded optional fields in forms (a field with "fold": true in the type definition) */
 details.fold{border-top:1px solid var(--line);padding-top:8px}details.fold>summary{font-size:12px;line-height:16px;color:var(--muted);margin-bottom:8px}
 
-/* search box with the fuzzy switch inside it, right aligned */
-.searchbox{position:relative;flex:1 1 280px;display:flex}
-.search .searchbox input[type=search],.tools .searchbox input[type=search]{width:100%;flex:none;padding-right:64px}
-.fz{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--muted);cursor:pointer}
+/* search box of the lists and of Home; the owner filter */
+.ownerfilter{display:flex;align-items:flex-start;min-width:0}
+.searchbox{position:relative;flex:1 1 200px;display:flex}
+.search .searchbox input[type=search],.tools .searchbox input[type=search]{width:100%;flex:none}
 
 td.rule{white-space:nowrap;color:var(--muted)}td.rule.changed{color:var(--fg);font-weight:600}
 .mm{width:4.5em}
-.fzs{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:12px}.fzs .fz{position:static}.searchbox.wide input[type=search]{padding-right:150px}.off{opacity:.45}
 /* record import (admin): problem rows */
 tr.importerr td{background:var(--warn)}.importmsg{color:var(--warnfg)}.importmap select{max-width:24rem}
 
@@ -253,8 +259,10 @@ dialog.scan video{display:block;width:100%;max-height:60vh;object-fit:cover;bord
 /* ---- Home (scoped to .home): big live search, tiles capped at four columns with a New button, the last events as a timeline */
 .home .homesearch{flex-wrap:nowrap;gap:16px}
 .home .homesearch .searchbox input[type=search]{min-height:48px;height:48px;font-size:15px;line-height:20px}
-.searchopts{display:flex;align-items:center;gap:16px;flex:none}
-.searchopts .archivedopt{font-size:13px;line-height:18px;white-space:nowrap}
+/* Home search results: no column titles, so the columns get fixed widths and line up from one type to the next */
+.home h2 a.typechip::after{content:"\203A"}
+table.hits{border-top:1px solid var(--line-strong)}table.hits td:first-child{width:8rem}table.hits td:nth-child(3){width:14rem}
+.homecount{margin:0 0 12px;font-size:13px;line-height:18px}
 .home h2.sec{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;line-height:18px;font-weight:600;margin:28px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .home h2.sec.h-activity{margin-top:44px}
 .home h2.sec .hint{font-size:12px;font-weight:400;color:var(--muted)}
@@ -329,8 +337,7 @@ ul.timeline .ago{flex:none;margin-left:auto;color:var(--muted);white-space:nowra
   .home .homesearch{flex-wrap:wrap;gap:8px}
   .home .homesearch .searchbox{flex:1 1 100%}
   .home .homesearch .searchbox input[type=search]{min-height:44px;height:44px;font-size:14px}
-  .searchopts{flex:1 1 100%;justify-content:space-between}
-  .searchopts .archivedopt{margin-left:auto}
+  table.hits td:first-child,table.hits td:nth-child(3){width:auto}
   .home .cards{grid-template-columns:repeat(2,1fr)}
   .home .card .tiletop{height:24px}
   .tilenew{margin:-4px -8px -4px 0}

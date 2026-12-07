@@ -1,5 +1,6 @@
 """The home page (counts, search, recent activity), the list pages, and the JSON lookup behind the reference picker."""
 import json
+from dataclasses import replace
 from urllib.parse import quote, unquote
 
 from fastapi import HTTPException, Request
@@ -40,6 +41,16 @@ def register(app, c):
                 out[slug] = clean
         return out
 
+    def left_out(viewer, query, found):
+        """What a search leaves unsaid, for the lines around the results: ``close``, how many of the found records only match by a
+        close spelling, and ``n_archived``, how many archived records would show up if they were asked for."""
+        close = n_archived = 0
+        if query.fuzzy and query.text.strip():
+            close = len(found) - len(select(store, index, viewer, replace(query, fuzzy=False))[0])
+        if not query.archived:
+            n_archived = sum(r["archived"] for r in select(store, index, viewer, replace(query, archived=True))[0])
+        return {"close": close, "n_archived": n_archived}
+
     # ------------------------------------------------------------------ search and lists
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request, q: str = "", archived: str = "", fuzzy: str = ""):
@@ -53,7 +64,8 @@ def register(app, c):
                 carriers = scan.active(store, u, [q])
                 if len(carriers) == 1:
                     return RedirectResponse(f"/r/{carriers[0]['id']}", 303)
-            results, _ = select(store, index, u, Query(text=q, archived=bool(archived), fuzzy=fuzzy != "0", collection="any"))
+            query = Query(text=q, archived=bool(archived), fuzzy=fuzzy != "0", collection="any")
+            results, _ = select(store, index, u, query)
             groups = {}                                                                      # one table per type and collection
             for r in results:
                 key = (r["type"], "lab" if not record_ids.is_personal(r["id"]) else "mine" if r["created_by"] == u["uid"] else r["created_by"])
@@ -61,7 +73,8 @@ def register(app, c):
             menu = c.ordered_types()                                                         # as in the menu: the lab's types, then My collection, then other people's
             order = sorted(groups, key=lambda k: (k[1] != "lab", k[1] != "mine", menu.index(k[0]) if k[0] in menu else len(menu), display(k[1]).casefold() if k[1] not in ("lab", "mine") else ""))
             readable = [s for s in menu if s in store.readable_types(u)]
-            return render(request, "home.html", q=q, archived=bool(archived), fuzzy=fuzzy != "0", total=len(results),
+            return render(request, "home.html", q=q, archived=bool(archived), fuzzy=fuzzy != "0", total=len(results), **left_out(u, query, results),
+                          exact_note=fuzzy == "0" and not id_list(q),
                           example=record_ids.make(store.schemas[readable[0]]["prefix"], 1) if readable else "AB-1",
                           groups=[(s, store.schemas[s]["name"] + "s" if coll == "lab" else collection_title(store.schemas[s], u["uid"] if coll == "mine" else coll, coll == "mine"),
                                    groups[(s, coll)], "" if coll == "lab" else coll) for s, coll in order])
@@ -104,12 +117,6 @@ def register(app, c):
 
     def seq_field(slug):
         return sequence_field(store, slug)
-
-    def list_records(slug, q="", owner="", archived=False, fuzzy=True, viewer=None, seq=False, mm=0, collection="lab"):
-        """The records a list page shows for these filters (before sorting and paging), and the owners among them (by name)."""
-        recs, owners = select(store, index, viewer, Query(type=slug, text=q, fuzzy=fuzzy, sequence=seq, mismatches=mm, owner=owner,
-                                                          archived=bool(archived), collection=collection))
-        return recs, sorted(owners, key=display)
 
     def first_name(uid):
         return (display(uid).split() or ["?"])[0]
@@ -163,7 +170,10 @@ def register(app, c):
         remember = bool(asked) and eff != {**{"sort": "id", "dir": "asc", "view": "table"}, **mine}
         seq_on = bool(seq) and bool(seq_field(slug))
         mm = max(0, min(mm, seqsearch.MAX_MISMATCHES))
-        recs, owners = list_records(slug, q, owner, archived, fuzzy != "0", u, seq_on, mm, "lab" if coll == "lab" else "personal")
+        query = Query(type=slug, text=q, fuzzy=fuzzy != "0", sequence=seq_on, mismatches=mm, owner=owner, archived=bool(archived),
+                      collection="lab" if coll == "lab" else "personal")
+        recs, owners = select(store, index, u, query)
+        owners = sorted(owners, key=display)
         keyed = [(cell(r, sort, u)["sort"], r) for r in recs]
         if not q.strip():
             keyed.sort(key=lambda x: (x[0] in ("", None), x[0]), reverse=False)
@@ -178,6 +188,8 @@ def register(app, c):
         resp = render(request, "list.html", slug=slug, schema=schema, cols=[(c, label_of(slug, c)) for c in cols], rows=list(zip(ids, rows)), pics={i: picture(store.records[i]) for i in ids} if view == "cards" else {}, gone={i for i in ids if store.records[i]["archived"]},
                       q=q, fuzzy=fuzzy != "0", sort=sort, dir=dir, owner=owner, owners=owners, archived=bool(archived), page=page, view=view,
                       seq_ok=bool(seq_field(slug)), seq=seq_on, mm=mm, seq_short=seq_on and bool(q.strip()) and not seqsearch.usable(q),
+                      seq_offer=bool(seq_field(slug)) and not seq_on and seqsearch.looks_like(q), **left_out(u, query, recs),
+                      exact_note=fuzzy == "0" and bool(q.strip()) and not seq_on and not id_list(q),
                       pages=(total + PAGE_SIZE - 1) // PAGE_SIZE, total=total, show_all=show_all, can_show_all=total <= SHOW_ALL_MAX,
                       coll=coll, title=schema["name"] + "s" if coll == "lab" else collection_title(schema, owner, coll == "mine"),
                       can_add=perms.can_create_personal(u, schema) if coll == "mine" else store.can_create(u, slug) if coll == "lab" else False,

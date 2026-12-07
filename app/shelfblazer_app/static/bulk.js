@@ -1,6 +1,6 @@
 // Bulk edit: row selection on list pages, and showing only the relevant options on the bulk page.
 (function () {
-  // ---- list page: selection. Hidden until "Select" is pressed; then checkboxes and a bar (Edit selected, count, Clear, Done) show.
+  // ---- list page: selection. Hidden until "Select to edit or export" is chosen; then checkboxes and a bar (count, Edit, Export, close) show.
   // The chosen IDs are kept in sessionStorage (per record type), so they survive a change of filter, sort or page:
   // filter, tick the rows, change the filter, tick more. Rows not on screen are sent along as hidden fields when the form is submitted.
   var toggle = document.getElementById("bulk-toggle"), main = document.querySelector("main");
@@ -15,14 +15,18 @@
   }
   if (toggle) {
     setMode(stored(modeKey) === "1");
-    toggle.addEventListener("click", function () { setMode(true); });
+    toggle.addEventListener("click", function () {
+      setMode(true);
+      var menu = toggle.closest("details");
+      if (menu) menu.open = false;
+    });
   }
   function initList() {
   var form = document.getElementById("bulk");
   if (form && toggle) {
     var boxes = Array.prototype.slice.call(document.querySelectorAll("input.row-check"));
     var all = document.getElementById("check-all"), go = document.getElementById("bulk-go"), exp = document.getElementById("bulk-export"), mv = document.getElementById("bulk-move"), count = document.getElementById("bulk-count");
-    var clear = document.getElementById("bulk-clear"), done = document.getElementById("bulk-done"), last = null;
+    var done = document.getElementById("bulk-done"), last = null;
     var sel = {};
     try { (JSON.parse(stored(idsKey)) || []).forEach(function (id) { sel[id] = true; }); } catch (e) { sel = {}; }
     function save() { store(idsKey, JSON.stringify(Object.keys(sel))); }
@@ -32,8 +36,7 @@
       if (mv) mv.disabled = n === 0;
       all.checked = shown > 0 && shown === boxes.length;
       all.indeterminate = shown > 0 && shown < boxes.length;
-      clear.disabled = n === 0;
-      count.textContent = n ? n + " selected" + (away > 0 ? " (" + away + " not in this view)" : "") : "";
+      count.textContent = n ? n + " selected" + (away > 0 ? " (" + away + " not in this view)" : "") : "Tick the rows";
     }
     function mark(b) { if (b.checked) sel[b.value] = true; else delete sel[b.value]; }
     boxes.forEach(function (b) { b.checked = !!sel[b.value]; });
@@ -48,7 +51,6 @@
       });
     });
     function empty() { sel = {}; boxes.forEach(function (b) { b.checked = false; }); save(); update(); }
-    clear.addEventListener("click", empty);
     done.addEventListener("click", function () { empty(); setMode(false); });
     form.addEventListener("submit", function (e) {
       Array.prototype.slice.call(form.querySelectorAll("input.sel-extra")).forEach(function (el) { el.remove(); });

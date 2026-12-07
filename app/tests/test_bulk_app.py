@@ -48,12 +48,12 @@ class TestSelectionUi(BulkBase):
         for needle in ("sessionStorage", "sel-extra", "not in this view", "results-updated", "pageshow"):
             self.assertIn(needle, js)                                  # kept per type, re-applied to swapped rows, sent as hidden fields
         page = self.alice.get("/t/strain").text
-        self.assertIn('id="bulk-clear"', page)
+        self.assertNotIn('id="bulk-clear"', page)                      # one button leaves the selection mode and empties it
         self.assertIn('id="bulk-done"', page)
 
     def test_bulk_edit_is_hidden_until_select_is_pressed(self):
         page = self.alice.get("/t/strain").text
-        self.assertIn('id="bulk-toggle"', page)                         # the Select button (table view only)
+        self.assertIn('id="bulk-toggle"', page)                         # the menu's Select entry (table view only)
         self.assertNotIn('id="bulk-toggle"', self.alice.get("/t/strain?view=cards").text)
         css, js = read("style.css"), read("bulk.js")
         self.assertIn("html.js main:not(.selecting) .bulkbar", css)      # without scripting the boxes simply show

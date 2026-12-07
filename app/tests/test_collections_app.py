@@ -1,7 +1,7 @@
 """The interface of personal collections (design section 17.6): menu, lists, new records, search, Home, the Me page, links."""
 import html, re
 
-from test_app import PW, Base, PLASMID, STRAIN, leaked_keys
+from test_app import PW, Base, PLASMID, STRAIN, leaked_keys, tags
 
 
 class Collections(Base):
@@ -50,7 +50,7 @@ class Collections(Base):
         self.assertIn("<title>My strains · ShelfBlazer</title>", page)
         self.assertIn("Only in your collection, not in the lab's records. Visible to others: <strong>yes</strong>", page)
         self.assertIn('href="/t/strain/new?c=mine"', page)
-        self.assertNotIn("Owner<select", page)
+        self.assertEqual(tags(page, "select", name="owner"), [])               # one person's list: nothing to filter by
         self.assertIn("Collections of others: <a", page)
         self.assertIn(f'href="/t/strain?c={self.users.get("bob")["uid"]}">Bob B (1)</a>', page)
 
@@ -144,9 +144,9 @@ class Collections(Base):
     # ---- search and Home
     def test_global_search_shows_one_table_per_collection(self):
         page = self.text(self.a.get("/?q=zebra"))
-        titles = re.findall(r'<span class="typechip">.*?</svg>([^<]+)</span> <span class="muted">(\d+)</span>', page)
+        titles = re.findall(r'<a class="typechip" [^>]*>.*?</svg>([^<]+)</a> <span class="muted">(\d+)</span>', page)
         self.assertEqual([t[0] for t in titles], ["Strains", "My strains", "Bob's strains"])
-        self.assertIn('href="/t/strain?q=zebra&c=mine">open list</a>', page)
+        self.assertIn('<a class="typechip" href="/t/strain?q=zebra&c=mine">', page)
         self.assertIn(f"/t/strain?q=zebra&c={self.bob['uid']}", page)
         self.users.set_collection_visible("bob", "strain", False)
         self.assertNotIn("Bob's strains", self.text(self.a.get("/?q=zebra")))

@@ -27,6 +27,15 @@ document.addEventListener("keydown", function (e) {
   if (e.key === "Escape") document.querySelectorAll("header.open").forEach(function (h) { setMenu(h, false); });
 });
 
+// The ⋯ menu of a list (a <details>) closes on a click outside it and on Esc, which puts the focus back on its button.
+document.addEventListener("click", function (e) {
+  document.querySelectorAll("details.more[open]").forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll("details.more[open]").forEach(function (d) { e.preventDefault(); d.open = false; d.querySelector("summary").focus(); });
+});
+
 // A whole table row opens its record (the ID link still works on its own; links, buttons and text selection are left alone).
 document.addEventListener("click", function (e) {
   var row = e.target.closest("tr[data-href]");

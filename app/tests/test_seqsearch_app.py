@@ -44,10 +44,12 @@ class SequenceSearch(Base):
         self.assertEqual(self.names(q="hello world", seq="1"), [])
 
     def test_controls_only_where_the_type_enables_it(self):
-        self.assertIn('name="seq"', self.c.get("/t/oligo").text)
+        self.assertIn("Search by sequence", self.c.get("/t/oligo").text)
+        self.assertIn('name="seq"', self.c.get("/t/oligo", params={"seq": "1"}).text)
         self.store.save_schema("oligo", schema(search=False), self.users.get("root"))
         page = self.c.get("/t/oligo", params={"q": "tcctatacc", "seq": "1"}).text
         self.assertNotIn('name="seq"', page)
+        self.assertNotIn("sequence", page.lower().split('id="results"')[0].split("<main")[1])   # no menu entry, no mismatches box
         self.assertEqual(self.names(q="tcctatacc", seq="1"), [])             # switched off: plain text search
 
     def test_the_setting_must_name_a_text_field(self):

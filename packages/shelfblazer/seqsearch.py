@@ -8,6 +8,7 @@ import re
 
 MIN_LENGTH = 6          # shorter queries match almost everything
 MAX_MISMATCHES = 5
+OFFER_LENGTH = 10       # a text search for this many bases is probably meant as a sequence
 _COMP = str.maketrans("acgtrykmbdhvn", "tgcayrmkvhdbn")
 
 
@@ -79,6 +80,12 @@ def find(records, key, query, mismatches=0):
             out.append((r, min(hits)))
     out.sort(key=lambda x: (x[1], x[0]["id"]))
     return out
+
+
+def looks_like(text):
+    """True when a text search is probably a pasted sequence: long enough, and only A, C, G, T or N (U counts as T)."""
+    q = clean(text)
+    return len(q) >= OFFER_LENGTH and not re.search(r"[^acgtn]", q)
 
 
 def usable(query):

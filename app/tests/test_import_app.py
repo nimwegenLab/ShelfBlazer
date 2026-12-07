@@ -53,6 +53,17 @@ class TestImportApp(Base):
         self.assertIn('href="/t/strain/import"', self.alice.get("/t/strain").text)
         self.assertIn('href="/t/strain/import"', self.alice.get("/t/strain/new").text)
 
+    def test_the_new_record_page_keeps_its_advice_together_above_the_form(self):
+        page = self.alice.get("/t/strain/new").text
+        start = page.index('<div class="addhints')
+        block = page[start:page.index("</div>", start)]
+        self.assertLess(start, page.index('<form method="post" class="edit"'))
+        self.assertIn('href="/help#duplicates"', block)
+        self.assertIn('<li><strong>Many?</strong> <a href="/t/strain/import">Import a spreadsheet file</a>.</li>', block)
+        self.assertLess(block.index("Check first:"), block.index("Many?"))
+        self.assertNotIn("by hand", block)                                            # assistant switched off: no other way to set it against
+        self.assertEqual(page.count('href="/t/strain/import"'), 1)                    # no second line under the Save button
+
     def test_posts_need_the_csrf_token(self):
         r = self.root.post("/t/strain/import/apply", data={"text": "name\nx\n", "map_0": "name"})
         self.assertEqual(r.status_code, 403)

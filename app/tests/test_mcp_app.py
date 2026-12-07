@@ -182,9 +182,13 @@ class TestEndpoint(McpBase):
         home = c.get("/").text
         self.assertIn('href="/me/assistant" class="helpnav ainav"', home)
         self.assertIn("Connect AI assistant", home)
-        self.assertIn("Describe them to your AI assistant", c.get("/t/strain/new").text)
-        self.assertNotIn("Describe them to your AI assistant", c.get(f"/r/{self.create('alice')}/edit").text)    # new records only
-        self.assertIn('<p class="muted small aihint">Many at once', c.get("/t/strain/new").text)
+        new = c.get("/t/strain/new").text
+        self.assertIn('<p class="aihint"><strong>Use your AI assistant</strong> to import strains', new)       # first, before the ways by hand
+        self.assertLess(new.index("Use your AI assistant"), new.index("Still doing it by hand?"))
+        self.assertLess(new.index("Still doing it by hand?"), new.index("Check first:"))
+        self.assertIn('<p class="aihint">Still doing it by hand? Then:</p>', new)                 # goes away with the line it answers
+        self.assertIn('<a class="helplink" href="/me/assistant">Connect it</a></p>', new)
+        self.assertNotIn("Use your AI assistant", c.get(f"/r/{self.create('alice')}/edit").text)    # new records only
         css = read("style.css")                                                         # not on phones and tablets; last, so nothing overrides it
         self.assertTrue(css.rstrip().endswith(".phoneonly{display:none}\n@media (hover:none) and (pointer:coarse){.aihint{display:none}.phoneonly{display:block}}"))
         self.assertIn('<div class="infobox phoneonly"><p><strong>Set it up on a computer.</strong>', c.get("/me/assistant").text)

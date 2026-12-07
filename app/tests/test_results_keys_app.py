@@ -6,8 +6,8 @@ from test_app import PW, Base, STRAIN, leaked_keys, read, tags
 
 
 def sections(page):
-    """[(type slug, collection)] of the tables of a Home search, in page order, from their "open list" links."""
-    return [(m.group(1), m.group(2) or "lab") for m in re.finditer(r'class="small" href="/t/(\w+)\?q=[^"&]*(?:&(?:amp;)?archived=1)?(?:&(?:amp;)?c=(\w+))?"', page)]
+    """[(type slug, collection)] of the tables of a Home search, in page order, from the links on their headings."""
+    return [(m.group(1), m.group(2) or "lab") for m in re.finditer(r'class="typechip" href="/t/(\w+)\?q=[^"&]*(?:&(?:amp;)?archived=1)?(?:&(?:amp;)?c=(\w+))?"', page)]
 
 
 class Order(Base):

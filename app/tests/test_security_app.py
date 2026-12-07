@@ -104,7 +104,7 @@ class TestDisplayPrefsSurvive(Base):
         page = c.get("/t/strain").text
         self.assertIn('data-appearance="night"', page)
         self.assertIn('data-look="classic"', page)
-        self.assertIn('aria-current="true">Cards', page)                    # the remembered list view
+        self.assertIn('name="view" value="cards"', page)                    # the remembered list view
 
     def test_kept_through_sign_out_sign_in_and_revoked_sessions(self):
         c = self.client("alice")

@@ -13,6 +13,19 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-07
+
+### Added
+- **For contributors:** `run_tests.py --changed` runs only the tests your changes call for, and `--since REF` also counts commits.
+
+### Changed
+- **Fewer buttons on the lists.** Above a list there are now *+ New*, the search box, the owner filter (*All owners*, without a label) and a **⋯** button beside it. On a phone, or in a narrow window, the filter has a line of its own under the search box, on the right, with the key hints to its left. *Select to edit or export*, *Import from a file…* (was *Import…*) and the table or cards switch are under **⋯**.
+- **No more *fuzzy* and *archived* boxes**, on the lists and on the search page. Close spellings are still added when few records match; a line says so, with *Exact only*. Archived records are still left out; a line under the results says how many there are, with *Show*.
+- **Sequence search** is offered when you paste 10 bases or more (*Search sequences instead*), or starts from *Search by sequence* under **⋯**.
+- **Selection bar:** *Edit…*, *Export…* and a close button. *Clear* and *Done* became that one button.
+- **New record page:** one block of advice above the form. The AI assistant comes first, then, by hand: check that it is not there already, and import a spreadsheet file for many (that line was under the *Save* button).
+- **Search page:** no *Home* heading and no column titles; a type's name opens its list; the total shows only when several types match.
+
 ## [0.4.5] - 2026-12-06
 
 ### Added
