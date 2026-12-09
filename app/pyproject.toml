@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shelfblazer-app"
-version = "0.4.6"
+version = "0.4.7"
 description = "ShelfBlazer web app: FastAPI pages and the shelfblazer command line"
 requires-python = ">=3.10"
 license = {text = "AGPL-3.0-or-later"}

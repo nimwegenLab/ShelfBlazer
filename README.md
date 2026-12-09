@@ -22,6 +22,12 @@
   </picture>
 </p>
 <p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-night.png">
+    <img src="docs/images/results-day.png" alt="Search results grouped by type, one entry highlighted with the arrow keys, and the keys that open it or copy its link" width="900">
+  </picture>
+</p>
+<p align="center">
   <img src="docs/images/phones.png" alt="ShelfBlazer on a phone: home, a list of strains by night, and a record" width="760">
 </p>
 
@@ -302,6 +308,12 @@ add a line under Unreleased in CHANGELOG.md, and update the README or the design
 ```
 
 [`CLAUDE.md`](CLAUDE.md) holds the house rules the agent follows.
+
+**Contributing.** Fork the repository, work on a branch and open a pull request (a draft is fine, to talk early). Run `run_tests.py` first, and use your GitHub
+no-reply address for your commits (GitHub: Settings, Emails), because the history is public. This repository is a copy made at each release,
+so a pull request is not merged with GitHub's button: the maintainers take your commits into their working repository, release them and close the
+pull request with a link to the release. You stay the author of your commits there, and the release commit credits you as co-author (only with a no-reply address).
+The changelog names you if you agree.
 
 <details>
 <summary>Run from source, code layout, tests</summary>

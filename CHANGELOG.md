@@ -13,6 +13,14 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-09
+
+### Added
+- **For contributors:** the README says how to send a pull request, how it is taken in (the public repository is a copy made at each release) and how contributors are credited.
+
+### Changed
+- **README pictures:** a search result highlighted with the arrow keys (day and night), and the other images made from several hundred made-up records.
+
 ## [0.4.6] - 2026-12-07
 
 ### Added
