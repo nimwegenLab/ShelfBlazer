@@ -47,9 +47,28 @@ class TestAuth(unittest.TestCase):
         self.assertNotEqual(h, auth.hash_password("a long enough pass"))  # salted
 
     def test_password_length_boundary(self):
-        self.assertEqual(auth.MIN_PASSWORD_LENGTH, 8)
-        self.assertIsNotNone(auth.check_password_strength("a" * 7))
-        self.assertIsNone(auth.check_password_strength("a" * 8))
+        self.assertEqual(auth.MIN_PASSWORD_LENGTH, 10)
+        self.assertIsNotNone(auth.check_password_strength("abcdwxyz9"))
+        self.assertIsNone(auth.check_password_strength("tulip4 lamp"))
+        self.assertEqual(auth.MIN_PASSPHRASE_LENGTH, 12)
+        self.assertIsNotNone(auth.check_passphrase_strength("x" * 11))
+        self.assertIsNone(auth.check_passphrase_strength("x" * 12))
+
+    def test_common_and_weak_passwords_are_refused(self):
+        for pw in ("1234567890", "0123456789", "qwertyuiop", "abcdefghijk", "password", "Password123456", "PASSWORD!!!!!!", "letmein2026",
+                   "Welcome-2026!", "shelfblazer1", "aaaaaaaaaaaa", "ababababab", "11111111111", "iloveyou_2020", "qwerty123456"):
+            self.assertIsNotNone(auth.check_password_strength(pw), pw)
+        for pw in ("correct horse battery", "tulip4 lamp", "Zürich-Basel-2026-x", "blue giraffe 42 cloud"):
+            self.assertIsNone(auth.check_password_strength(pw), pw)
+
+    def test_username_in_password_is_refused(self):
+        self.assertIsNone(auth.check_password_strength("tulip4 lamp", "alice"))
+        self.assertIn("username", auth.check_password_strength("tulip4 lamp alice", "alice"))
+        self.assertIn("username", auth.check_password_strength("MyAliceTulip", "Alice"))
+        self.assertIsNone(auth.check_password_strength("tulip4 lamp", "al"))                 # too short a name to mean anything
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        with self.assertRaises(ValueError):
+            self.users.set_password("root", "root is my user")
 
     def test_username_rules_and_last_admin(self):
         with self.assertRaises(ValueError):
@@ -68,6 +87,71 @@ class TestAuth(unittest.TestCase):
         self.users.set_password("erin", "another long pass")
         self.assertIsNone(self.users.reset_user(t))
         self.assertIsNone(self.users.reset_user("garbage"))
+
+    def test_ipv6_addresses_count_per_64(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        for i in range(auth.MAX_FAILS):
+            self.users.authenticate("root", "no", f"2001:db8:0:1::{i + 1:x}")                # five different addresses of one /64
+        self.assertIn("Too many", self.users.authenticate("root", "a long enough pass", "2001:db8:0:1:ffff::9")[1])
+        self.assertIsNotNone(self.users.authenticate("root", "a long enough pass", "2001:db8:0:2::1")[0])      # another /64 is another sender
+        self.assertEqual(auth.net_key("192.0.2.7"), "192.0.2.7")
+        self.assertEqual(auth.net_key("not an address"), "not an address")
+
+    def test_one_username_from_many_addresses_is_slowed_not_locked(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        for i in range(auth.MAX_USER_FAILS):
+            self.users.authenticate("root", "no", f"198.51.100.{i + 1}")                   # a new address every time: no per-address lock
+        err = self.users.authenticate("root", "a long enough pass", "203.0.113.5")[1]      # right now, even the right password waits
+        self.assertIn("Too many attempts for this account", err)
+        key = "user|root"
+        self.users._fails[key] = [t - auth.USER_GAP - 1 for t in self.users._fails[key]]  # a moment later it is looked at again
+        self.assertIsNotNone(self.users.authenticate("root", "a long enough pass", "203.0.113.5")[0])
+        self.assertNotIn(key, self.users._fails)                                         # and a success starts the count again
+
+    def test_failed_sign_ins_are_logged(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            self.users.authenticate("root", "no", "192.0.2.1")
+            self.users.record_signup_failure("192.0.2.2")
+        self.assertIn("failed sign-in: user='root' address=192.0.2.1", logs.output[0])
+        self.assertIn("wrong sign-up passphrase", logs.output[1])
+
+    def test_deactivation_ends_sessions_and_links_and_reactivation_does_not_bring_them_back(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        self.users.create("dave", "Dave", "user", "a long enough pass")
+        sid = self.users.start_session("dave")
+        link = self.users.make_reset_token("dave")
+        self.users.update("dave", active=False)
+        self.assertFalse(self.users.session_valid(self.users.get("dave"), sid))
+        self.assertIsNone(self.users.reset_user(link))
+        self.users.update("dave", active=True)
+        self.assertFalse(self.users.session_valid(self.users.get("dave"), sid))
+        self.assertIsNone(self.users.reset_user(link))
+
+    def test_link_made_while_deactivated_does_not_work_until_reactivation(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        self.users.create("carol", "Carol")
+        self.users.update("carol", active=False)
+        link = self.users.make_reset_token("carol")
+        self.assertIsNone(self.users.reset_user(link))                                    # the page answers "invalid or expired"
+        self.users.update("carol", active=True)
+        self.assertEqual(self.users.reset_user(link), "carol")
+
+    def test_self_signed_up_account_waits_for_approval(self):
+        self.users.create("root", "Root", "admin", "a long enough pass")
+        self.users.create("mallory", "Mallory", "user", "tulip4 lamp", active=False, pending=True)
+        self.assertTrue(self.users.get("mallory")["pending"])
+        user, err = self.users.authenticate("mallory", "tulip4 lamp", "192.0.2.1")
+        self.assertIsNone(user)
+        self.assertIn("waiting for an administrator", err)
+        user, err = self.users.authenticate("mallory", "wrong password", "192.0.2.1")        # without the password nothing is revealed
+        self.assertEqual(err, "Wrong username or password.")
+        self.users.update("mallory", active=True)
+        self.assertNotIn("pending", self.users.get("mallory"))
+        self.assertIsNotNone(self.users.authenticate("mallory", "tulip4 lamp", "192.0.2.1")[0])
+
+    def test_reset_link_lasts_hours_not_a_day(self):
+        self.assertLessEqual(auth.RESET_TTL, 4 * 3600)
 
     def test_lockout_window(self):
         self.users.create("root", "Root", "admin", "a long enough pass")

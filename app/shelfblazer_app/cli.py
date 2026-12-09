@@ -17,9 +17,9 @@
 Everything the server needs lives under one runtime home (default ``var/``, or $SHELFBLAZER_HOME, or --home):
 ``<home>/data`` (records), ``<home>/instance`` (users, secret key). --data / --instance override the single folders.
 """
-import argparse, getpass, glob, json, os, re, shutil, subprocess, sys
+import argparse, getpass, glob, json, logging, os, re, shutil, subprocess, sys
 
-from shelfblazer.auth import Users, check_password_strength
+from shelfblazer.auth import Users, check_passphrase_strength, check_password_strength
 
 from . import __version__
 
@@ -188,7 +188,9 @@ def cmd_erase_user(a):
         users.erase(a.username)
     except ValueError as e:
         sys.exit(str(e))
-    print("Done. Backups of users.json still hold the entry until they expire (section 16.5 of the plan).")
+    print("Done. Backups of users.json still hold the entry until they expire (section 16.5 of the plan).\n"
+          "What the person typed (names, e-mail addresses and phone numbers in records) and the files they attached stay in the history of the\n"
+          "data repository and in its backups. For a request that covers those too, they have to be scrubbed from the history (docs/design.md, section 16.2).")
 
 
 def cmd_set_password(a):
@@ -198,7 +200,7 @@ def cmd_set_password(a):
     pw = getpass.getpass("New password: ")
     if pw != getpass.getpass("Repeat: "):
         sys.exit("passwords differ")
-    err = check_password_strength(pw)
+    err = check_password_strength(pw, a.username)
     if err:
         sys.exit(err)
     users.set_password(a.username, pw)
@@ -208,6 +210,9 @@ def cmd_set_password(a):
 def cmd_set_passphrase(a):
     users = Users(os.path.join(a.instance, "users.json"))
     phrase = getpass.getpass("Sign-up passphrase (empty disables sign-up): ")
+    err = phrase and check_passphrase_strength(phrase)
+    if err:
+        sys.exit("Passphrase: " + err)
     users.set_signup_passphrase(phrase or None)
     print("sign-up passphrase " + ("updated" if phrase else "disabled"))
 
@@ -329,7 +334,12 @@ def cmd_lfs_setup(a):
 def cmd_run(a):
     import uvicorn
     from .web import create_app
+    from .middleware import HideResetLinks
+    logging.getLogger("uvicorn.access").addFilter(HideResetLinks())
     extra = {"forwarded_allow_ips": a.forwarded_allow_ips} if a.forwarded_allow_ips else {}
+    if "*" in (a.forwarded_allow_ips or os.environ.get("FORWARDED_ALLOW_IPS", "")).split(","):
+        print("WARNING: --forwarded-allow-ips '*' lets any sender choose the client address the sign-in throttle sees (the first address in "
+              "X-Forwarded-For). Name the address of your reverse proxy instead (deploy/README.md).", file=sys.stderr)
     uvicorn.run(create_app(a.data, a.instance, https_only=a.https), host=a.host, port=a.port, log_level="info", proxy_headers=True, **extra)
 
 

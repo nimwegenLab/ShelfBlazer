@@ -205,16 +205,46 @@ class TestAccounts(Base):
         self.assertEqual(self.post(c, "/signup", {**base, "password": "short", "password2": "short", "passphrase": "lab-secret-phrase"}, anon=True).status_code, 400)
         self.assertEqual(self.post(c, "/signup", {**base, "passphrase": "lab-secret-phrase"}, anon=True).status_code, 303)
         self.assertEqual(self.users.get("carol")["role"], "user")  # never admin through sign-up
+        self.assertFalse(self.users.get("carol")["active"])        # and not active until an administrator says so
+        self.users.update("carol", active=True)
         self.client("carol")
 
-    def test_signup_accepts_eight_character_password_but_not_seven(self):
+    def test_signed_up_account_cannot_sign_in_until_approved(self):
+        c = self.client()
+        r = self.post(c, "/signup", {"username": "mallory", "name": "Mallory", "password": PW, "password2": PW, "passphrase": "lab-secret-phrase"}, anon=True)
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("administrator has to switch it on", self.client().get("/login").text + c.get("/login").text)
+        r = self.post(self.client(), "/login", {"username": "mallory", "password": PW}, anon=True)      # the right password, but not switched on
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("waiting for an administrator", r.text)
+        anon = self.client()
+        self.assertEqual(anon.get("/r/ST-1").status_code, 303)
+        admin = self.client("root")
+        page = admin.get("/admin/users").text
+        self.assertIn("waiting for you to switch their account on", page)
+        self.assertIn("Approve", page)
+        self.post(admin, "/admin/users/mallory/update", {"active": "1"})
+        self.assertEqual(self.post(self.client(), "/login", {"username": "mallory", "password": PW}, anon=True).status_code, 303)
+        self.assertNotIn("waiting for you", admin.get("/admin/users").text)
+
+    def test_signup_password_rules(self):
         c = self.client()
         base = {"name": "Fay", "passphrase": "lab-secret-phrase"}
-        self.assertEqual(self.post(c, "/signup", {**base, "username": "fay1", "password": "abcdefg", "password2": "abcdefg"}, anon=True).status_code, 400)
-        self.assertEqual(self.post(c, "/signup", {**base, "username": "fay2", "password": "abcdefgh", "password2": "abcdefgh"}, anon=True).status_code, 303)
-        r = self.post(self.client(), "/login", {"username": "fay2", "password": "abcdefgh"}, anon=True)
-        self.assertEqual(r.status_code, 303)
-        self.assertIn("8+ characters", c.get("/signup").text)
+        for user, pw in (("fay1", "abcdwxyz9"), ("fay2", "qwertyuiop"), ("fay3", "Password123456"), ("fay4", "fay4 is my name")):
+            r = self.post(c, "/signup", {**base, "username": user, "password": pw, "password2": pw}, anon=True)
+            self.assertEqual(r.status_code, 400, pw)
+            self.assertIsNone(self.users.get(user))
+        ok = "tulip4 lamp"
+        self.assertEqual(self.post(c, "/signup", {**base, "username": "fay5", "password": ok, "password2": ok}, anon=True).status_code, 303)
+        self.assertIn("10+ characters", c.get("/signup").text)
+        self.assertIn("10+ characters", self.client("alice").get("/me/password").text)
+
+    def test_signup_is_closed_in_maintenance_mode(self):
+        self.post(self.client("root"), "/admin/maintenance", {"message": "cleaning up"})
+        r = self.post(self.client(), "/signup", {"username": "late", "name": "Late", "password": PW, "password2": PW, "passphrase": "lab-secret-phrase"}, anon=True)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("closed while the data is under maintenance", r.text)
+        self.assertIsNone(self.users.get("late"))
 
     def test_signup_disabled_without_passphrase(self):
         self.users.set_signup_passphrase(None)

@@ -48,7 +48,7 @@ class TestUpload(FilesBase):
         r = self.upload(self.alice, self.rid, ("setup.exe", b"MZ", "application/x-msdownload"), ("page.html", b"<script>", "text/html"), ("empty.txt", b"", "text/plain"))
         self.assertEqual(r.status_code, 303)
         page = self.alice.get(f"/r/{self.rid}").text
-        self.assertIn("programs and scripts cannot be uploaded (.exe)", page)
+        self.assertIn("programs, scripts, macro documents and disk images cannot be uploaded (.exe)", page)
         self.assertIn("(.html)", page)
         self.assertIn("the file is empty", page)
         self.assertNotIn("attachments", self.store.records[self.rid]["fields"])
@@ -91,6 +91,43 @@ class TestUpload(FilesBase):
         r = self.alice.post(f"/r/{self.rid}/files", data={"csrf_token": self.token(self.alice)}, files=[("files", ("", b"", "application/octet-stream"))])
         self.assertEqual(r.status_code, 303)
         self.assertIn("Choose at least one file", self.alice.get(f"/r/{self.rid}").text)
+
+
+class TestFileAccessByCase(FilesBase):
+    """A case-insensitive disk (macOS, Windows) opens the folder of PL-1 for pl-1 as well: the check must not depend on the spelling."""
+
+    def test_the_lower_case_folder_name_does_not_get_around_the_record_check(self):
+        self.upload(self.alice, self.rid, ("secret.txt", b"alice only", "text/plain"))
+        lower = os.path.join(self.store.repo, "data", "files", self.rid.lower())
+        os.makedirs(lower, exist_ok=True)                                  # what the disk does by itself when it ignores case
+        if not os.path.exists(os.path.join(lower, "secret.txt")):
+            with open(os.path.join(lower, "secret.txt"), "wb") as fh:
+                fh.write(b"alice only")
+        self.assertEqual(self.bob.get(f"/files/{self.rid}/secret.txt").status_code, 200)           # readable: everyone may
+        self.assertEqual(self.bob.get(f"/files/{self.rid.lower()}/secret.txt").status_code, 200)
+        self.post(self.alice, f"/r/{self.rid}/archive")                                            # now only Alice and the administrators may
+        self.assertEqual(self.bob.get(f"/files/{self.rid}/secret.txt").status_code, 404)
+        self.assertEqual(self.bob.get(f"/files/{self.rid.lower()}/secret.txt").status_code, 404)
+        self.assertEqual(self.bob.get(f"/files/{self.rid.title()}/secret.txt").status_code, 404)
+        self.assertEqual(self.alice.get(f"/files/{self.rid.lower()}/secret.txt").status_code, 200)
+        self.assertEqual(self.root.get(f"/files/{self.rid.lower()}/secret.txt").status_code, 200)
+
+
+class TestBlockedTypes(FilesBase):
+    def test_macro_documents_disk_images_and_other_risky_types_are_refused(self):
+        risky = ["a.docm", "a.XLSM", "a.pptm", "a.iso", "a.img", "a.vhdx", "a.chm", "a.url", "a.msix", "a.appx", "a.mhtml", "a.xsl", "a.svgz",
+                 "a.jnlp", "a.library-ms", "a.settingcontent-ms", "a.xll", "a.dotm", "a.xlam"]
+        for i in range(0, len(risky), 5):                                                          # at most 5 files in one request
+            r = self.upload(self.alice, self.rid, *[(n, b"x", "application/octet-stream") for n in risky[i:i + 5]])
+            self.assertEqual(r.status_code, 303)
+        self.assertNotIn("attachments", self.store.records[self.rid]["fields"])
+        self.assertFalse(os.path.exists(os.path.join(self.store.repo, "data", "files", self.rid)))
+
+    def test_ordinary_lab_files_are_still_accepted(self):
+        ok = ["a.pdf", "a.docx", "a.xlsx", "a.csv", "a.txt", "a.png", "a.zip", "a.xml", "a.gb", "a.fasta", "a.tif"]
+        for i in range(0, len(ok), 5):
+            self.upload(self.alice, self.rid, *[(n, b"x", "application/octet-stream") for n in ok[i:i + 5]])
+        self.assertEqual(sorted(os.path.basename(x) for x in self.store.records[self.rid]["fields"]["attachments"]), sorted(ok))
 
 
 class TestRemove(FilesBase):

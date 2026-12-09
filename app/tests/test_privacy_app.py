@@ -89,8 +89,12 @@ class TestErasure(Base):
         with self.assertRaises(SystemExit):
             run("alice")                                                    # needs --yes
         self.assertIsNotNone(self.users.get("alice"))
-        run("alice", "--yes")
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run("alice", "--yes")
         self.assertIsNone(self.users.get("alice"))
+        self.assertIn("stay in the history", out.getvalue())                # what a person typed is not erased: the command says so
 
     def test_erase_user_refuses_while_personal_records_are_left(self):
         from shelfblazer_app import cli

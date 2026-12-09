@@ -2,7 +2,9 @@
 # the app listens on 127.0.0.1:8000 only, the proxy forwards to it.
 #   docker compose -f compose.proxy.yaml --env-file .env up -d
 # .env: SB_TAG (image tag), SB_UID / SB_GID (owner of the data folder on the host),
-#       SB_HOME (host folder holding data/ and instance/, default /srv/shelfblazer), SB_PORT (port on 127.0.0.1, default 8000).
+#       SB_HOME (host folder holding data/ and instance/, default /srv/shelfblazer), SB_PORT (port on 127.0.0.1, default 8000),
+#       SB_PROXY_NETS (addresses the proxy reaches the app from, as the container sees them; default 172.16.0.0/12, which covers Docker's
+#       bridge networks. Check with: docker network inspect <project>_default | grep Gateway).
 services:
   shelfblazer:
     image: shelfblazer:${SB_TAG:?set SB_TAG in .env}
@@ -18,8 +20,9 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # --https: Secure cookies. Trusting X-Forwarded-For from any address is safe here only because the port is bound to
-    # 127.0.0.1 (the proxy is the only client) AND the proxy overwrites the header with the client address
-    # (nginx: proxy_set_header X-Forwarded-For $remote_addr;). With "*" the app takes the FIRST address in the header, so a proxy
-    # that appends ($proxy_add_x_forwarded_for) would let any client pick its address and get around the login throttling.
-    command: ["shelfblazer", "run", "--host", "0.0.0.0", "--port", "8000", "--https", "--forwarded-allow-ips", "*"]
+    # --https: Secure cookies. --forwarded-allow-ips names the proxy: only X-Forwarded-For sent by those addresses is believed, and the
+    # app takes the right-most address that is NOT one of them as the client, so a client cannot choose its own address even when the
+    # proxy appends to the header ($proxy_add_x_forwarded_for). Never use "*" here: the app would take the FIRST address in the header,
+    # which the client controls, and get around the login throttling. The proxy should still send the client address
+    # (nginx: proxy_set_header X-Forwarded-For $remote_addr;): without it everybody looks like the proxy and shares one throttle.
+    command: ["shelfblazer", "run", "--host", "0.0.0.0", "--port", "8000", "--https", "--forwarded-allow-ips", "${SB_PROXY_NETS:-172.16.0.0/12}"]

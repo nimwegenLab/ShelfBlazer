@@ -1,6 +1,6 @@
 """Request-level plumbing shared by every page: the request body limit, the security headers (plus the reload of commits made
 outside this process) and the error pages."""
-import re
+import logging, re
 from urllib.parse import quote
 
 from fastapi import HTTPException, Request
@@ -16,6 +16,19 @@ UPLOAD_PATHS = re.compile(r"^/(t/[^/]+/new|r/[^/]+/edit|r/[^/]+/files)$")
 
 class NeedLogin(Exception):
     pass
+
+
+RESET_IN_LOG = re.compile(r"(/reset/)[^\s/?\"]+")
+
+
+class HideResetLinks(logging.Filter):
+    """Keeps the secret part of a set-password link (/reset/<token>) out of the server's access log: anybody who can read the log
+    could otherwise use a link that has not been used yet."""
+
+    def filter(self, record):
+        if isinstance(record.args, tuple):
+            record.args = tuple(RESET_IN_LOG.sub(r"\1…", a) if isinstance(a, str) else a for a in record.args)
+        return True
 
 
 class BodyLimit:

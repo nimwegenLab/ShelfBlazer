@@ -13,6 +13,29 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-09
+
+Fixes from an authentication and access-control review (version 0.4.7).
+
+### Security
+- **Sign-up needs an administrator's approval.** Someone who knows the sign-up passphrase gets an account that cannot sign in until an administrator switches it on (Users page: a notice above the table, a *waiting* badge, and *Approve*). The person who tries to sign in with the right password is told it is waiting. Clear the sign-up passphrase once everyone is on board. The sign-up passphrase needs 12 characters or more, in the page and in `set-passphrase`.
+- **Stronger passwords:** 10 characters or more (was 8); common passwords, runs of keys or digits and passwords containing the username are refused. Passwords already set keep working.
+- **Sign-in throttling no longer rests on the client address alone.** Ten wrong passwords for one username from any addresses in an hour slow that username down to one attempt every 15 seconds (nobody is locked out); an IPv6 /64 counts as one address; the per-address lock is 100 (was 30), so a VPN or a lab that shares one address is not locked out by one person. Failed sign-ins, wrong sign-up passphrases and wrong access tokens are written to the server log with the username and address.
+- **`compose.proxy.yaml` trusts only the proxy** (`--forwarded-allow-ips` from `SB_PROXY_NETS`, default `172.16.0.0/12`) instead of every sender: with a proxy that appends to `X-Forwarded-For`, a client could choose its own address and get around the throttling. The app takes the right-most address that is not the proxy. `shelfblazer run` warns when it is started with `*`.
+- **Files of hidden records could be read by changing the letter case of the address** on a case-insensitive disk (macOS, Windows, Docker Desktop on a Mac). The check now ignores case.
+- **Deactivating an account** also ends its sessions and drops its set-password links, so reactivating it does not bring an old cookie back; a set-password link does not work for a deactivated or waiting account.
+- **Set-password links** last 4 hours (was 24), and the server's access log shows `/reset/…` without the secret.
+- **Uploads:** macro documents (`.docm .xlsm .pptm …`), disk images (`.iso .img .vhd`), `.chm .url .msix .appx .jnlp .mht .mhtml .svgz .xsl` and other files that run code when opened are refused, as programs and scripts already were.
+- **Text in records is declared untrusted to the AI assistant:** in the server instructions, in the description of `search_records`, `get_record` and `check_record`, and as `text_note` in what `get_record` returns. This lowers the risk that an instruction planted in a record is followed; it cannot remove it. The Assistant page tells members to keep their AI program asking before it saves.
+- Sign-up is closed while the read-only maintenance mode is on. Pages no longer receive the password hash and session list of the signed-in account.
+
+### Changed
+- `erase-user` says that what the person typed and the files they attached stay in the history and in the backups. The README says what "hidden" means and that the backup remote needs the protection of the server.
+
+### Upgrading
+- **Proxy:** copy the new `deploy/compose.proxy.yaml` to the server and restart. If the app then sees every person as the same address (the log's "failed sign-in" lines show the Docker gateway), set `SB_PROXY_NETS` in `.env` to the compose network's gateway (`docker network inspect <project>_default`). Check that nginx sends `X-Forwarded-For` (overwriting it is still right), and keep `/reset/` out of nginx's access log (deploy/README.md).
+- **Sign-up:** accounts made by the sign-up page from now on wait for approval. Accounts that exist keep working.
+
 ## [0.4.7] - 2026-12-09
 
 ### Added

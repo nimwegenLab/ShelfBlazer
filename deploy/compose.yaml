@@ -15,7 +15,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # Plain HTTP for the test (VPN only). Behind a TLS proxy, publish the port on 127.0.0.1 only ("127.0.0.1:${SB_PORT:-8000}:8000"),
-    # cap request bodies in the proxy, and tell the app which address the proxy has, so login throttling sees real client addresses:
-    #   ["shelfblazer","run","--host","0.0.0.0","--port","8000","--https","--forwarded-allow-ips","172.17.0.1"]   (the proxy's address as seen from the container)
+    # Plain HTTP for a test, on a network you trust: passwords and cookies cross it unencrypted and cookies are not marked Secure.
+    # Not for real use, not even on a VPN. For that use compose.proxy.yaml behind a TLS proxy (it binds the port to 127.0.0.1, caps request
+    # bodies in the proxy and names the proxy as the one whose X-Forwarded-For is believed, so login throttling sees real client addresses).
     command: ["shelfblazer", "run", "--host", "0.0.0.0", "--port", "8000"]

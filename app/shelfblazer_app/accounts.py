@@ -57,25 +57,28 @@ def register(app, c):
         username = (form.get("username") or "").strip().lower()
         ip = request.client.host if request.client else "?"
         err = None
-        if users.signup_locked(ip):
+        if c.store.read_only() is not None:
+            err = "Sign-up is closed while the data is under maintenance. Try again later."
+        elif users.signup_locked(ip):
             err = "Too many attempts. Wait a few minutes."
         elif not await off_loop(users.check_signup_passphrase, str(form.get("passphrase", ""))):
             users.record_signup_failure(ip)
             err = "Wrong sign-up passphrase."
         elif form.get("password") != form.get("password2"):
             err = "The two passwords differ."
-        elif check_password_strength(form.get("password", "")):
-            err = "Password: " + check_password_strength(form.get("password", ""))
+        elif check_password_strength(form.get("password", ""), username):
+            err = "Password: " + check_password_strength(form.get("password", ""), username)
         elif users.get(username):
             err = "That username is taken. If it is yours, ask an administrator for a set-password link."
         else:
             try:
-                await off_loop(users.create, username, (form.get("name") or username).strip(), "user", form.get("password"))
+                await off_loop(lambda: users.create(username, (form.get("name") or username).strip(), "user", form.get("password"),
+                                                    active=False, pending=True))       # an administrator switches it on
             except ValueError as e:
                 err = str(e)
         if err:
             return render(request, "signup.html", status=400, error=err, username=username, name=form.get("name", ""))
-        flash(request, "Account created. You can sign in now.")
+        flash(request, "Account created. An administrator has to switch it on before you can sign in.")
         return RedirectResponse("/login", 303)
 
     @app.get("/reset/{token}", response_class=HTMLResponse)
@@ -94,7 +97,7 @@ def register(app, c):
             raise HTTPException(404, "This link is invalid or has expired.")
         pw = form.get("password", "")
         err = None if pw == form.get("password2") else "The two passwords differ."
-        err = err or check_password_strength(pw)
+        err = err or check_password_strength(pw, who)
         if err:
             return render(request, "reset.html", status=400, who=who, display_name=name_of(who), error=err)
         await off_loop(users.set_password, who, pw)
@@ -200,7 +203,7 @@ def register(app, c):
         elif pw != form.get("password2"):
             err = "The two passwords differ."
         else:
-            err = check_password_strength(pw)
+            err = check_password_strength(pw, u["username"])
         if err:
             return me_page(request, u, "password", status=400, error=err)
         had_tokens = bool(users.tokens_of(u["username"]))

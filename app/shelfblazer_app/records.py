@@ -250,8 +250,10 @@ def register(app, c):
             raise HTTPException(404, "file not found")
         owner_dir = os.path.relpath(full, base).split(os.sep)[0]                 # files live in data/files/<record ID>/
         rec = store.records.get(owner_dir)
+        if rec is None:                                                           # a case-insensitive disk (macOS, Windows) opens the folder
+            rec = next((r for k, r in store.records.items() if k.lower() == owner_dir.lower()), None)   # of "ST-P1~X" for "st-p1~x" too
         if rec is not None:
-            if not store.readable(u, owner_dir):                                  # hidden type, or archived by someone else
+            if not store.readable(u, rec["id"]):                                  # hidden type, hidden personal record, or archived by someone else
                 raise HTTPException(404, "file not found")
         else:                                                                     # a purged record's folder still has a type by its prefix
             kind = store.prefix_type.get(ids.prefix_of(owner_dir))

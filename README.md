@@ -271,18 +271,24 @@ Run one server process per instance: the file lock protects git, and the search 
 ## Security
 
 - **People appear in git by user ID only** (`U` + 7 characters). Records store the ID, commits are authored `<ID> <ID@shelfblazer.invalid>`, and names stay in `users.json`.
-  `erase-user` deletes the account and keeps its ID as a tombstone, so records then show "former member" without rewriting history. The command refuses while the person still has personal items; `--leave-personal` erases anyway, and those items stay for administrators only. Text people typed and files they uploaded are not covered (design document, section 16).
-- **Sign-in throttling:** 5 wrong passwords for one username from one address lock that pair for 5 minutes, and 30 from one address lock that address. Failures elsewhere never lock anyone out.
-  Wrong sign-up passphrases: 5 per address per 5 minutes. Unknown usernames take as long to refuse as known ones.
-- **Behind a reverse proxy**, the proxy must *overwrite* `X-Forwarded-For` with the client address (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`), and the app runs with `--forwarded-allow-ips`.
-  An appended header (`$proxy_add_x_forwarded_for`) lets a client choose its own address and get around the throttling. See [deploy/README.md](deploy/README.md).
+  `erase-user` deletes the account and keeps its ID as a tombstone, so records then show "former member" without rewriting history. The command refuses while the person still has personal items; `--leave-personal` erases anyway, and those items stay for administrators only. Text people typed (names, e-mail addresses, phone numbers) and files they uploaded stay in the history and in every backup: scrubbing them takes `git filter-repo` and replacing the backups (design document, section 16).
+- **What "hidden" means.** *Visible to others: off* (a personal collection), archived records and types only administrators read are hidden **in the app**. The data repository and its backups hold every record in clear text, with all of its history, so give the backup remote the same protection as the server. Personal collections are visible to everyone by default: tell people before they put anything private there.
+- **Passwords:** 10 characters or more; the common ones (`password…`, `qwerty…`, runs of keys or digits, the lab's own name) and passwords containing the username are refused. The list of common passwords is short on purpose (no network, no data file): a long password of unrelated words is what protects.
+- **Sign-up** needs the passphrase (12 characters or more) **and** an administrator's approval: a new account cannot sign in until an administrator switches it on (Users page, *Approve*). Clear the passphrase once everyone is on board.
+- **Sign-in throttling:** 5 wrong passwords for one username from one address lock that pair for 5 minutes, and 100 from one address lock that address (an IPv6 /64 counts as one address). From any addresses together, 10 wrong passwords for one username in an hour slow that username down to one attempt every 15 seconds: guessing is held back, and nobody can lock a colleague out.
+  Wrong sign-up passphrases: 5 per address per 5 minutes. Unknown usernames take as long to refuse as known ones. Failed sign-ins, wrong sign-up passphrases and wrong access tokens are written to the server log (`docker logs`) with the username and address.
+- **Behind a reverse proxy**, the app runs with `--forwarded-allow-ips` naming the proxy (never `*`: the app warns at start), and the proxy should send the client address (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`).
+  The app then takes the right-most address that is not the proxy, so even an appended header cannot make a client choose its own address. See [deploy/README.md](deploy/README.md).
+- **Set-password links** last 4 hours, work once, and do not work for a deactivated or waiting account. The server's access log shows `/reset/…` without the secret part; the proxy's log must not keep it either (deploy/README.md). Deactivating an account also ends its sessions and drops its links.
 - **Sessions live on the server** (at most 20 browsers per person, 14 days). Signing out ends the session even for a copy of the cookie; changing a password or deactivating an account ends all of them.
   The look, colour mode and list preferences are separate cookies and stay.
 - **Every check happens before any work:** permissions before a form or an upload is read, request size before the body is read.
   The limit is 4 MB for ordinary forms, and 5 files of 25 MB on record forms and uploads, which must state their size. Put the same limit in the proxy.
 - **Access tokens (MCP, only when enabled):** stored as SHA-256 hashes, shown once, at most 5 per person, 90 days by default (a year at most), created only with the password, revoked with the account and when the password changes; wrong ones are throttled without ever locking a valid token or a sign-in. An agent has its owner's member rights, never more.
+  **Text in records is untrusted:** what other members typed reaches a member's assistant as data. The server tells the assistant so (in its instructions, in the tools' descriptions and in `get_record`), which lowers the risk that a planted instruction is followed but cannot remove it. Keep per-call approval on for the write tools in your AI client; every change is committed "(via MCP)" and can be undone. Set `SHELFBLAZER_MCP=0` to switch the assistant off.
 - **Pages:** a strict Content-Security-Policy, CSRF tokens on every form, escaped output, and downloads always sent as attachments.
-  Programs, scripts and web pages (`.exe .sh .js .py .html .svg …`) are refused as uploads.
+  Programs, scripts, web pages, macro documents and disk images (`.exe .sh .js .py .html .svg .docm .xlsm .iso …`) are refused as uploads.
+- **Read-only (maintenance) mode** stops changes to records and new sign-ups. It does not freeze accounts: people can still change their password, make tokens and set "Visible to others".
 
 ## Development
 

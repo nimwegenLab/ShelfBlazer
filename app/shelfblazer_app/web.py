@@ -141,7 +141,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
             plain, rich = copylink.texts(fmt, label, rec["id"], rec["name"])
             attrs = {"data-copy-id": rec["id"], "data-copy-text": plain, "data-copy-html": rich, "data-copy-label": label}
             return Markup(" ".join(f'{k}="{escape(v)}"' for k, v in attrs.items() if v is not None))
-        base = dict(copy_attrs=copy_attrs, user=u, is_admin=perms.is_admin(u), csrf=csrf_token(request), flashes=flashes, schemas=store.schemas,
+        base = dict(copy_attrs=copy_attrs, user=users.public(u) if u else None, is_admin=perms.is_admin(u), csrf=csrf_token(request), flashes=flashes, schemas=store.schemas,
                     nav=[(s, store.schemas[s]["name"]) for s in ordered_types() if s in ok], display=display,
                     is_mine=lambda rec: bool(u) and rec["created_by"] == u["uid"], id_hue=lambda rid: type_hue(store.prefix_type[ids.prefix_of(rid)]) if ids.prefix_of(rid) in store.prefix_type else "", id_pattern=ids.JS_FULL, is_personal=ids.is_personal,
                     can_edit=lambda r: store.can_edit(u, r), can_create=lambda slug: store.can_create(u, slug), can_create_personal=lambda slug: bool(u) and perms.can_create_personal(u, store.schemas[slug]),

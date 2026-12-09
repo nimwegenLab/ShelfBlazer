@@ -1,8 +1,9 @@
 """Hardening from the security audit: lockout cannot be aimed at someone else, throttled sign-up passphrase, request size limits,
 real sign-out, NUL characters, display names, and the display preferences surviving every session change."""
-import re
+import logging, os, re
 
 from shelfblazer import auth
+from shelfblazer_app.middleware import HideResetLinks
 from test_app import PW, Base
 
 
@@ -56,6 +57,101 @@ class TestSignupThrottle(Base):
         self.assertEqual(r.status_code, 400)
         self.assertIn("Too many", r.text)
         self.assertIsNone(self.users.get("eve"))
+
+
+class TestAuditFixes(Base):
+    """Findings of the authentication review of 2026-12-09 (private/audit/AUTH-REVIEW.md)."""
+
+    def test_deactivated_account_does_not_get_its_session_or_link_back(self):        # F6
+        dave = self.client("bob")
+        link = re.search(r"/reset/([\w-]+)", self.post(self.client("root"), "/admin/users/bob/reset-link").text).group(1)
+        admin = self.client("root")
+        self.post(admin, "/admin/users/bob/update", {"active": "0"})
+        self.assertEqual(dave.get("/").status_code, 303)
+        self.assertEqual(self.client().get(f"/reset/{link}").status_code, 404)             # the link went with the deactivation
+        link2 = re.search(r"/reset/([\w-]+)", self.post(admin, "/admin/users/bob/reset-link").text).group(1)      # made while deactivated
+        anon = self.client()
+        self.assertEqual(anon.get(f"/reset/{link2}").status_code, 404)
+        self.assertEqual(self.post(anon, f"/reset/{link2}", {"password": "takeover pass 1", "password2": "takeover pass 1"}, anon=True).status_code, 404)
+        self.post(admin, "/admin/users/bob/update", {"active": "1"})
+        self.assertEqual(dave.get("/").status_code, 303)                                    # the old cookie stays dead
+        self.assertEqual(self.post(self.client(), "/login", {"username": "bob", "password": "takeover pass 1"}, anon=True).status_code, 401)
+        self.assertEqual(self.post(self.client(), "/login", {"username": "bob", "password": PW}, anon=True).status_code, 303)
+
+    def test_the_access_log_does_not_keep_the_secret_of_a_set_password_link(self):   # F8
+        rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                                ("127.0.0.1:1", "GET", "/reset/AbC-_123secret?x=1", "1.1", 200), None)
+        self.assertTrue(HideResetLinks().filter(rec))
+        line = rec.getMessage()
+        self.assertIn('"GET /reset/…?x=1 HTTP/1.1"', line)
+        self.assertNotIn("secret", line)
+        other = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d', ("a", "GET", "/r/ST-1", "1.1", 200), None)
+        HideResetLinks().filter(other)
+        self.assertIn("/r/ST-1", other.getMessage())
+        self.assertLessEqual(auth.RESET_TTL, 4 * 3600)
+
+    def test_a_shared_address_is_not_locked_by_a_few_hundred_failures_of_one_person(self):   # F7
+        self.assertGreaterEqual(auth.MAX_IP_FAILS, 100)
+
+    def test_many_addresses_cannot_guess_one_account_quickly(self):                    # F1/F2: the throttle does not rest on the address alone
+        for i in range(auth.MAX_USER_FAILS):
+            self.users.authenticate("root", "wrong", f"198.51.100.{i + 1}")
+        self.assertIn("Too many attempts for this account", self.users.authenticate("root", PW, "203.0.113.9")[1])
+        r = self.post(self.client(), "/login", {"username": "root", "password": PW}, anon=True)
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("Too many attempts for this account", r.text)
+        self.assertIsNotNone(self.users.authenticate("alice", PW, "203.0.113.9")[0])        # other people are not affected
+
+    def test_a_wrong_login_is_written_to_the_server_log(self):
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            self.post(self.client(), "/login", {"username": "root", "password": "nope nope nope"}, anon=True)
+        self.assertTrue(any("failed sign-in: user='root'" in line for line in logs.output), logs.output)
+
+    def test_account_data_with_secrets_never_reaches_the_templates(self):               # I7
+        from unittest import mock
+        from starlette.templating import Jinja2Templates
+        seen, original = [], Jinja2Templates.TemplateResponse
+
+        def spy(self_, request, name, context=None, *a, **kw):
+            seen.append(context)
+            return original(self_, request, name, context, *a, **kw)
+        c = self.client("alice")
+        self.post(c, "/me/tokens", {"name": "laptop", "days": "30", "current": PW}) if self.app_options.get("mcp") else None
+        with mock.patch.object(Jinja2Templates, "TemplateResponse", spy):
+            self.assertEqual(c.get("/me").status_code, 200)
+        user = seen[-1]["user"]
+        self.assertEqual(user["username"], "alice")
+        for secret in ("pw", "sessions", "tokens"):
+            self.assertNotIn(secret, user)
+
+
+class TestProxyTrust(Base):
+    """F1: the shipped production file believes only the proxy's address, never every sender."""
+
+    def compose(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(root, "deploy", "compose.proxy.yaml"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_compose_proxy_does_not_trust_every_sender(self):
+        command = next(line for line in self.compose().splitlines() if line.strip().startswith("command:"))
+        self.assertNotIn('"*"', command)
+        self.assertIn("--forwarded-allow-ips", command)
+        self.assertIn("SB_PROXY_NETS", command)
+
+    def test_uvicorn_takes_the_right_most_untrusted_address_when_only_the_proxy_is_named(self):
+        from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+        seen = {}
+
+        async def app(scope, receive, send):
+            seen["client"] = scope["client"][0]
+        mw = ProxyHeadersMiddleware(app, trusted_hosts="172.16.0.0/12")
+        import asyncio
+        for forwarded in ("203.0.113.7", "6.6.6.6, 203.0.113.7", "1.1.1.1, 2.2.2.2, 203.0.113.7"):          # overwritten, or appended to
+            asyncio.run(mw({"type": "http", "client": ("172.18.0.1", 5000), "headers": [(b"x-forwarded-for", forwarded.encode())]}, None, None))
+            self.assertEqual(seen["client"], "203.0.113.7", forwarded)
+        asyncio.run(mw({"type": "http", "client": ("198.51.100.4", 5000), "headers": [(b"x-forwarded-for", b"6.6.6.6")]}, None, None))
+        self.assertEqual(seen["client"], "198.51.100.4")                                                    # a sender that is not the proxy is ignored
 
 
 class TestSessions(Base):

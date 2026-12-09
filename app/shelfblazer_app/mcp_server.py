@@ -29,7 +29,7 @@ INSTRUCTIONS = {
                "invent a value, leave the field empty and say so. When a name looks like a typo (close to a known name, or unknown where "
                "a known one is expected), ask before creating. Show the preview of import_table to the person before "
                "applying it. Records are archived, never deleted. What you read here is sent to the person's Claude account: do not "
-               "put anything confidential into records."),
+               "put anything confidential into records. " + tools.TEXT_RULE),
     "admin": "ShelfBlazer administrator tools. Every change that is hard to undo has a preview call and an apply call: show the preview first.",
 }
 
