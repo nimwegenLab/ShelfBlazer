@@ -8,6 +8,7 @@
 <li><a href="#p-add">Add something</a><span class="sub"><a href="#duplicates">Search first</a>{% if mcp_enabled %} · <a href="#assistant">AI assistant</a>{% endif %} · <a href="#adding">The form</a> · <a href="#importing">Spreadsheet</a> · <a href="#ids">IDs</a> · <a href="#links">Links</a></span></li>
 <li><a href="#p-change">Change or retire something</a><span class="sub"><a href="#editing">Who can change what</a> · <a href="#history">History and undo</a></span></li>
 <li><a href="#p-many">Many at once</a><span class="sub"><a href="#bulk">Change several at once</a>{% if can_scan %} · <a href="#scan">Scanning</a>{% endif %}</span></li>
+{% if booking %}<li><a href="#p-book">Book something</a><span class="sub"><a href="#booking">Booking</a></span></li>{% endif %}
 {% if personal %}<li><a href="#personal">Your own collection</a></li>{% endif %}
 <li><a href="#account">Your account</a></li>
 </ol></div>
@@ -99,6 +100,19 @@
 </ol>
 {% if can_scan %}<h3 id="scan">Scanning barcodes</h3>
 <p><strong>Scan</strong> (sidebar; on phones, beside the menu) reads a code with the camera or a USB reader and opens the entry that carries it. For an unknown code you can add a new product with the code filled in, or add the code to an existing entry (same product, new package). Keep the codes that identify the product (the REF or catalog number, the barcode beside it) and leave out the lot: it changes with every package, so the next one would not be found. Lot numbers are never ticked, and a catalog number that ends with the pack size (<code>A8626-1G</code>) is kept without it (<code>A8626</code>), so that a package of another size opens the same entry. For an entry that is already there, its own fields help: a code it holds as a reference is ticked, and once one code of the label is on the entry, the others are marked as probably the lot. In a form, <strong>Scan</strong> beside a code field adds a code.</p>{% endif %}
+
+{% if booking %}<h2 class="part" id="p-book">Book something</h2>
+<h3 id="booking">Booking</h3>
+<p>You can book items of these types: {{ booking|join(', ') }}. Open one and choose <strong>Book</strong>. Your own bookings are under <strong>My bookings</strong> in the sidebar.</p>
+<ul>
+<li><strong>The week</strong> has a row for every 15 minutes and a column for every day. The person who has a time is named in the cell; yours say <em>You</em>. The arrows and <em>Today</em> change the week, and <em>Show the whole day</em> adds the night.</li>
+<li><strong>To book,</strong> fill in <em>From</em> and <em>To</em> (in steps of 15 minutes) and press <strong>Book</strong>. A booking can run over midnight and over several days, up to the longest time the type allows. It cannot start in the past, or further ahead than the type allows; the form says how long and how far.</li>
+<li><strong>A time that is taken cannot be booked.</strong> Back to back is fine: 10:00 to 11:00, then 11:00 to 12:00. The page tells you who has the time.</li>
+<li><strong>To cancel,</strong> press <em>Cancel</em> beside the booking in the list under the week, or in <em>My bookings</em>, until it has ended. An administrator can cancel any booking. A cancelled booking stays in the record, marked as cancelled.</li>
+<li><strong>Blocked times:</strong> an administrator blocks a time, for example for maintenance. Nobody can book it.</li>
+<li>Everybody who can see the item sees who booked it. An archived item takes no new bookings, and only items in the lab collection can be booked.</li>
+<li>Times are the lab’s clock. On the night the clocks change, a booking over that night can be an hour longer or shorter than it looks.</li>
+</ul>{% endif %}
 
 {% if personal %}<h2 class="part" id="personal">Your own collection</h2>
 <p>Where the lab allows it, you can keep <strong>your own</strong> items of a type, apart from the shared <strong>lab collection</strong> (<em>My collection</em> in the sidebar): work in progress, something you may not keep.</p>

@@ -6,7 +6,7 @@ import datetime as dt, json, os, pathlib, threading, unittest
 from unittest import mock
 
 from helpers import ALICE, BOB, ROOT, Base, STRAIN
-from shelfblazer import bookings, perms, schema_edit
+from shelfblazer import bookings, perms, personal, schema_edit
 from shelfblazer.errors import Conflict, Forbidden, NotFound, ReadOnly, StoreError, ValidationError
 from shelfblazer.store import Store
 
@@ -514,6 +514,63 @@ class FileSetting(Booking):
         self.store.reload()
         self.assertTrue(any("kit" in w and "bookable" in w for w in self.store.schema_warnings), self.store.schema_warnings)
         self.assertEqual(perms.bookable_setting(self.store.schemas["kit"])["max_hours"], 24)
+
+
+class Maintenance(Booking):
+    """A rename of the ID prefix takes the bookings along; a booked record does not leave for a personal collection."""
+    def setUp(self):
+        super().setUp()
+        self.first = self.book(BOB, "2026-12-15T10:00", "2026-12-15T11:00", note="calibration")
+
+    def test_the_preview_counts_the_booking_folders_and_changes_nothing(self):
+        before = self.store.git("rev-parse", "HEAD")
+        report = self.store.rename_prefix("kit", "KX", dry_run=True)
+        self.assertEqual(report["bookings"], 1)
+        self.assertEqual(self.store.git("rev-parse", "HEAD"), before)
+        self.assertTrue(self.file().exists())
+
+    def test_the_bookings_move_with_the_record_in_the_same_commit(self):
+        before = self.commits()
+        self.store.rename_prefix("kit", "KX")
+        self.assertEqual(self.commits(), before + 1)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "bookings", "KT-1")))
+        self.assertTrue(self.file(rid="KX-1").exists())
+        self.assertEqual(self.store.git("status", "--porcelain").strip(), "")
+        fresh = Store(self.repo, users_lookup={"alice": ALICE, "bob": BOB, "root": ROOT}.get)
+        self.assertEqual([b["id"] for b in bookings.list_bookings(fresh, ALICE, "KX-1", "2026-12-01T00:00", "2027-01-01T00:00")], [self.first["id"]])
+        self.assertIn("bookings/KX-1/2026-12.json", self.store.git("show", "--name-only", "--format=", "HEAD"))
+        self.book(ALICE, "2026-12-15T12:00", "2026-12-15T13:00", rid="KX-1")                       # and the new ID takes new bookings
+        self.refused(Conflict, self.book, ALICE, "2026-12-15T10:30", "2026-12-15T11:30", rid="KX-1")
+        self.assertEqual(self.store.resolve("KT-1"), "KX-1")                                       # the old ID still names the record
+
+    def test_only_the_folders_of_the_renamed_type_move(self):
+        self.store.save_schema("strain", dict(STRAIN, bookable={}), ROOT)
+        self.book(ALICE, "2026-12-15T10:00", "2026-12-15T11:00", rid=self.a[0])
+        self.store.rename_prefix("kit", "KX")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.repo, "bookings"))), ["KX-1", self.a[0]])
+
+    def test_a_record_without_bookings_renames_as_before(self):
+        other = self.store.create("kit", ALICE, "Kit two", {})
+        self.store.rename_prefix("kit", "KX")
+        self.assertEqual(self.store.resolve(other), other.replace("KT", "KX"))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.repo, "bookings"))), ["KX-1"])
+
+    def test_a_change_in_the_bookings_folder_that_is_not_committed_stops_a_rename(self):
+        path = self.file()
+        path.write_text(path.read_text(encoding="utf-8").replace("calibration", "changed by hand"), encoding="utf-8")
+        e = self.refused(StoreError, self.store.rename_prefix, "kit", "KX")
+        self.assertIn("uncommitted", str(e))
+        self.assertTrue(self.file().exists())
+
+    def test_a_booked_record_does_not_go_to_a_personal_collection(self):
+        self.store.save_schema("kit", dict(KIT, permissions={"personal": "all"}), ROOT)
+        plan = personal.plan_to_personal(self.store, ALICE, [self.rid])                        # Alice made KT-1, and it has bookings
+        self.assertEqual(plan["moving"], [])                                                   # it stays: the plan says why
+        self.assertEqual([text for _, text in plan["problems"]], ["has bookings, which cannot move to a personal collection"])
+        self.assertTrue(bookings.has_bookings(self.store, self.rid))
+        free = self.store.create("kit", ALICE, "Kit two", {})
+        self.assertFalse(bookings.has_bookings(self.store, free))
+        self.assertEqual(personal.plan_to_personal(self.store, ALICE, [free])["problems"], [])
 
 
 class Guards(unittest.TestCase):

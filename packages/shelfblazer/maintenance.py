@@ -3,7 +3,7 @@ from a type and all its records, give a type a new ID prefix. Each is one commit
 ``Store`` exposes them as methods."""
 import glob, json, os, shutil
 
-from . import ids, schema_edit
+from . import bookings, ids, schema_edit
 from .errors import NotFound, StoreError, ValidationError
 from .recordfile import serialize_record, version_of, write_text
 from .store import LFS_ATTRIBUTES, LFS_PATTERNS, MAINTENANCE, author_of, lfs_available     # store.py imports this module only when needed
@@ -154,25 +154,26 @@ def _rename_prefix(store, type_slug, new_prefix, dry_run):
         raise ValidationError({"prefix": f"{type_slug} already uses {old}"})
     if new in store.prefix_type or new in store.former_prefix:
         raise ValidationError({"prefix": f"the prefix {new} is already used by another type"})
-    if store.git("status", "--porcelain", "--", "data", "config", check=False).strip():
+    if store.git("status", "--porcelain", "--", "data", "config", bookings.FOLDER, check=False).strip():
         raise StoreError("the data folder has uncommitted changes; commit or discard them first")
     def rename(rid):
         p = ids.parse(rid)
         return ids.make(new, p.number, p.personal, p.owner) if p and p.prefix == old else None
     changes, dirs, per_type, mentions = plan_renames(store, rename)
+    booking_dirs = bookings.folders(store, rename)                     # the bookings of a record are in a folder named by its ID
     renamed = sum(target != path for path, target, _ in changes)
-    report = dict(old=old, new=new, renamed=renamed, files=per_type, mentions=mentions, folders=len(dirs))
+    report = dict(old=old, new=new, renamed=renamed, files=per_type, mentions=mentions, folders=len(dirs), bookings=len(booking_dirs))
     if dry_run:
         return report
     for path, target, new_text in changes:
         write_text(target, new_text)
         if target != path:
             os.remove(path)
-    for src, dst in dirs:
+    for src, dst in dirs + booking_dirs:
         shutil.move(src, dst)
     spath = os.path.join(store.repo, "config", "types", type_slug + ".yaml")
     new_schema = dict(sch, prefix=new, former_prefixes=[old] + [p for p in sch.get("former_prefixes", []) if p != old])
     write_text(spath, json.dumps(new_schema, indent=2, ensure_ascii=False) + "\n")
-    store.git("add", "-A", "--", "data", "config")
+    store.git("add", "-A", "--", "data", "config", *([bookings.FOLDER] if os.path.isdir(os.path.join(store.repo, bookings.FOLDER)) else []))
     store.git("commit", "-q", "-m", f"{type_slug}: ID prefix {old} -> {new} ({renamed} records)", author=author_of(MAINTENANCE))
     return report

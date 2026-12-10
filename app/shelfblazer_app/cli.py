@@ -249,7 +249,7 @@ def cmd_rename_prefix(a):
     except StoreError as e:
         sys.exit(str(e))
     print(f"Type '{a.type}': ID prefix {r['old']} -> {r['new']}: {r['renamed']} record file(s) renamed; "
-          f"records rewritten per type: {r['files']}; {r['folders']} attachment folder(s) renamed.")
+          f"records rewritten per type: {r['files']}; {r['folders']} attachment folder(s) renamed" + (f"; {r['bookings']} booking folder(s) moved." if r["bookings"] else "."))
     for path, n in r["mentions"][:40]:
         print(f"  mentions in another type's record: {path} ({n})")
     if not a.yes:

@@ -14,7 +14,7 @@
 <label>To{% if errors.end %} <span class="err">{{ errors.end }}</span>{% endif %}<input type="datetime-local" name="end" step="900" value="{{ form.end }}" required></label>
 <label>Note (optional){% if errors.note %} <span class="err">{{ errors.note }}</span>{% endif %}<input name="note" maxlength="200" value="{{ form.note }}"></label>
 {% if can_block %}<label class="chk"><input type="checkbox" name="block"{% if form.block %} checked{% endif %}> Block this time for everyone, for example for maintenance</label>{% endif %}
-<p class="muted small">{{ rules }}</p>
+<p class="muted small">{{ rules }} <a class="helplink" href="/help#booking">Help</a></p>
 <div class="actions"><button class="primary">Book</button></div></form>
 {% else %}<p class="callout">{{ why_not }}</p>{% endif %}
 <h2>Bookings this week</h2>

@@ -133,6 +133,19 @@ def _target(store, actor, rid):
     return rec, schema
 
 
+def has_bookings(store, rid):
+    """Whether a record has booking files (cancelled bookings stay in them)."""
+    return bool(_files(store, rid))
+
+
+def folders(store, rename):
+    """[(source, target)] for the booking folders of records that get new IDs. ``rename(rid)`` returns the new ID or None, as for
+    ``maintenance.plan_renames``: a rename of the ID prefix moves the bookings with the record."""
+    base = os.path.join(store.repo, FOLDER)
+    names = sorted(os.listdir(base)) if os.path.isdir(base) else []
+    return [(os.path.join(base, n), os.path.join(base, new)) for n in names if os.path.isdir(os.path.join(base, n)) and (new := rename(n))]
+
+
 # ---------------------------------------------------------------------------------------------- reading
 def list_bookings(store, actor, rid, start, end, include_cancelled=False):
     """The bookings of a record that touch the time from ``start`` to ``end`` (one that ends exactly at ``start`` does not), in order

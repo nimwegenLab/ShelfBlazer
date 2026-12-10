@@ -13,6 +13,18 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+### Added
+- **Booking.** A type can be made bookable on its Types page (a new *Booking* part of the settings: the longest booking, how many days ahead, and who may book). People then book its records in steps of 15 minutes: the record page has a **Book** link, the week is a table with a row for every quarter of an hour and a column for every day, and a booking may run over midnight and over several days. A time that is taken is refused, back to back is fine, and nobody can book in the past. The person who booked, or an administrator, cancels until the booking has ended; a cancelled booking stays in the file, marked. An administrator can block a time (for maintenance, say). Everybody who can see a record sees who booked it. **My bookings** (in the menu where something can be booked) lists a person's coming bookings. Only lab records can be booked; an archived record takes no new bookings, and its bookings are hidden from people who cannot see it. The Help page explains it where something can be booked.
+- **`SHELFBLAZER_TZ`**, an optional setting such as `Europe/Zurich`: the lab's time zone, which booking uses for "now". Without it, the server's time is used. A name that is not a time zone stops the server with a message. In the container, set `SB_TZ` in `.env`.
+
+### Changed
+- `rename-prefix` also moves the bookings of the renamed records (the preview counts them). `move-to-personal` refuses a record that has bookings.
+
+### Upgrading
+- **A new folder in the data repository:** `bookings/<ID>/<year-month>.json`, next to `data/` and `config/`, created on the first booking. Nothing to do for a repository that has none. Backups that copy the whole repository include it; a backup that copies only `data/` and `config/` must add `bookings/`.
+- **New type setting `bookable`** (`{"max_hours": 24, "days_ahead": 30, "who": "all"}`; each key is optional). Types without it behave as before. Switch it on on the Types page, or add it to `config/types/<type>.yaml`.
+- **Set `SHELFBLAZER_TZ`** if the server's clock is not the lab's (a server often runs on UTC), or bookings are made at the wrong hour. Times in the booking files are the lab's wall-clock time: on the night the clocks change, a booking over that night can be an hour longer or shorter than it looks.
+
 ## [0.4.7] - 2026-12-09
 
 ### Added

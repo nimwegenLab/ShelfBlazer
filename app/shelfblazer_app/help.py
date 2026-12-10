@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.requests import Request
 
-from shelfblazer import fields as fieldrules, helptext
+from shelfblazer import fields as fieldrules, helptext, perms
 from shelfblazer.auth import TOKEN_DEFAULT_DAYS, TOKEN_MAX_DAYS
 from shelfblazer.errors import ValidationError
 
@@ -48,7 +48,8 @@ def register(app, c):
         title, body = helptext.split(helptext.read(store))
         readable = [s for s in c.ordered_types() if s in store.readable_types(u)]
         return c.render(request, "help.html", ex=examples(u), lab_title=title or "In this lab", lab_body=body if (title or body) else None,
-                        personal=bool(c.my_types(u)), mcp_enabled=c.mcp, token_days=TOKEN_DEFAULT_DAYS, token_max=TOKEN_MAX_DAYS,
+                        personal=bool(c.my_types(u)), mcp_enabled=c.mcp,
+                        booking=[store.schemas[s]["name"] + "s" for s in readable if perms.bookable_setting(store.schemas[s]) is not None], token_days=TOKEN_DEFAULT_DAYS, token_max=TOKEN_MAX_DAYS,
                         sequences=any(fieldrules.is_sequence(f) for s in readable for f in store.schemas[s]["fields"]))
 
     def editor(request, text, status=200, preview=False, error=None):

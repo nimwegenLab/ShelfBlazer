@@ -676,3 +676,35 @@ class Mine(Form):
         self.assertEqual(self.commits(), before)
         self.assertNotIn("<i>x</i>", page)
         self.assertNotRegex(page, r"\sstyle=")
+
+
+class Renamed(Week):
+    def test_after_a_new_prefix_the_old_address_leads_to_the_booking_page_with_its_bookings(self):
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00", note="kept through the rename")
+        self.store.rename_prefix("kit", "KX")
+        r = self.alice.get(f"/r/{self.kit}/book?week=2026-12-14&full=1")
+        self.assertEqual((r.status_code, r.headers["location"]), (302, "/r/KX-1/book?week=2026-12-14&full=1"))
+        self.assertIn("kept through the rename", self.page(rid="KX-1"))
+        self.assertEqual(self.post(self.alice, f"/r/{self.kit}/book", {"start": "2026-12-15T12:00", "end": "2026-12-15T13:00"}).status_code, 303)      # a saved form still works
+        self.assertEqual(len(self.cells(self.page(rid="KX-1"))), 2)
+
+
+class HelpText(Week):
+    def test_the_help_page_explains_booking_only_where_something_can_be_booked(self):
+        page = self.alice.get("/help").text
+        self.assertIn('id="booking"', page)
+        self.assertTrue(tags(page, "a", href="#booking"))
+        self.assertIn("Kits", re.sub(r"<[^>]+>", " ", page[page.index('id="booking"'):]).split("Your account")[0])        # names the types that can be booked
+        shut = {k: v for k, v in KIT.items() if k != "bookable"}
+        self.store.save_schema("kit", shut, self.root)
+        page = self.alice.get("/help").text
+        self.assertNotIn('id="booking"', page)
+        self.assertEqual(tags(page, "a", href="#booking"), [])
+
+    def test_the_booking_page_links_to_its_help(self):
+        self.assertTrue(tags(self.page(), "a", href="/help#booking"))
+
+    def test_the_help_says_the_rules_in_plain_words(self):
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.alice.get("/help").text))
+        for words in ("15 minutes", "Back to back", "Cancel", "My bookings", "blocks a time", "clocks change"):
+            self.assertIn(words, text)

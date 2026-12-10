@@ -90,6 +90,7 @@ Accounts created without a password get a one-time set-password link from an adm
 | **Records** | Fields, notes, files, picture, what links here, and the full history |
 | **AI assistant** (optional) | Search, add, edit, archive and import through your own Claude Code, as yourself. [Setup](#connecting-an-ai-assistant-mcp) |
 | **Checks before saving** | Possible duplicates and your group's naming conventions, with suggested fixes. [Rules](#checks-before-saving) |
+| **Booking** (optional, per type) | People book a shared item (a device, a room, a bench) in steps of 15 minutes, on a week page; nobody can book a time that is taken. [How](#booking) |
 | **Barcode scanning** (optional) | Camera or USB reader; the picture is decoded in the browser and never leaves the device |
 | **Import, bulk edit, export** | CSV/TSV import with a preview, one commit with Undo; bulk edit; tab-separated export |
 | **Administration** | Types page, users page, read-only maintenance mode, a [help page](#help-page) your group can extend |
@@ -126,6 +127,20 @@ A feature you need is missing? Check the [roadmap](ROADMAP.md), or [build it wit
 <summary><b>Personal collections</b> in detail</summary>
 
 - **Personal collections** (optional, per type: `permissions.personal`). Besides the lab collection, each person can keep their own items of a type, with the same fields and rules and their own part of the sidebar. A personal item has an ID such as `ST-P3`, and each person counts from 1: yours is `ST-P3`, someone else's shows as `ST-P3[Alice A]`. Items move to the lab collection (one page that says what will happen; the personal items they link to come along, or are linked to a matching lab item), never back. Only the owner and administrators edit a personal item. Each person chooses per type whether the others can see their items (*Visible to others* on the Me page, on by default). A lab record cannot link to a personal item. Types are still managed by administrators only. An administrator can move someone's own lab records into their collection with `move-to-personal`.
+
+</details>
+
+<details id="booking">
+<summary><b>Booking</b> in detail</summary>
+
+- **Switch it on** for a type on its Types page (*Booking*): the longest booking in hours (up to 336, which is 14 days), how many days ahead people may book, and who may book (everyone who can see the type, or administrators only). In the type's file it is `"bookable": {"max_hours": 24, "days_ahead": 30, "who": "all"}`; each key is optional. Nothing in the code names a kind of item: any type can be bookable.
+- **To book,** open a record of that type and choose **Book**. The week is a table with a row for every 15 minutes and a column for every day (07:00 to 20:00, or the whole day); a booking is a cell that says who has the time. Type *From* and *To*, press **Book**. A booking may run over midnight and over several days. A time that is taken is refused (back to back is fine), and a booking cannot start in the past.
+- **To cancel,** use *Cancel* beside the booking, on the week or in **My bookings** (in the menu), until it has ended. The person who booked and administrators can cancel. A cancelled booking stays in the file, marked as cancelled.
+- **Administrators can block a time** (maintenance, say): the longest booking and the days ahead do not apply to a block, and nobody can book it.
+- **Who sees what:** everyone who can see a record sees who booked it. An archived record takes no new bookings, and its bookings are hidden from people who cannot see it. Only lab records can be booked, not records in a personal collection.
+- **Where it is stored:** `bookings/<ID>/<year-month>.json` in the data repository, next to `data/` and `config/`; one git commit per booking and per cancellation, under the person's user ID. Back up the whole repository, not only `data/` and `config/`.
+- **The lab's time:** times are the lab's wall-clock time. Set `SHELFBLAZER_TZ` (for example `Europe/Zurich`, a name from the tz database) if the server's clock is not the lab's; a server often runs on UTC. In the container set `SB_TZ` in `.env`. On the night the clocks change, a booking over that night can be an hour longer or shorter than it looks.
+- **Not in version 1:** repeating bookings, e-mails or reminders, quotas, approval, a calendar feed, assistant tools.
 
 </details>
 
@@ -185,7 +200,7 @@ A file that cannot be read is reported on the Types page and the type falls back
 ### Where data lives
 
 The runtime home (`./home` above, `/srv/shelfblazer` inside the container, or `var/` when running from source) holds two folders:
-- `data/`: the records, a git repository (this is what you back up or push to a backup remote).
+- `data/`: the records, a git repository (this is what you back up or push to a backup remote). It holds `config/` (types and settings), `data/` (the records) and, once booking is used, `bookings/`.
 - `instance/`: `users.json` (accounts) and `secret.key` (session signing). It holds secrets: back it up separately and encrypted, never into git.
 
 Choose the home with `--home DIR` or `$SHELFBLAZER_HOME` (the container sets it); `--data` and `--instance` override single folders.
@@ -223,6 +238,7 @@ Behaviour comes from these settings, never from field names, so a new type works
 | Type: `thumbnail` | (also set on the Types page) A File field of the type whose first image is the record's picture (record page and cards); its file chooser takes one image and shrinks it before upload |
 | Type: `scan_fields` | The text fields holding the codes a product is known by (several per field, separated by commas, semicolons or new lines); switches on barcode scanning for the type; the first one receives the code on a new record |
 | Type: `former_prefixes` | Old ID prefixes still open their records (written by `rename-prefix`) |
+| Type: `bookable` | Switches booking on for the type's lab records (also on the Types page): `max_hours` (default 24, at most 336), `days_ahead` (default 30, at most 365) and `who` (`all`, the default, or `admin`). `{}` means all defaults. See [Booking](#booking) |
 | Field types | `text longtext number date select multiselect bool url user ref file computed` |
 | `required`, `help` | Must be filled in; a hint next to the label |
 | `hidden` | Hidden everywhere, data kept (this is how a field is "removed" on the Types page) |
@@ -249,9 +265,9 @@ Run them with the `sb` helper from the quick start (or without it when running f
 | Command | What it does |
 |---|---|
 | `shelfblazer drop-field <type> <field> [--yes]` | Removes a field from a type and from all its records |
-| `shelfblazer rename-prefix <type> <XX> [--yes]` | New ID prefix (AB-12 becomes CD-12): files, links and mentions are rewritten; the old IDs keep working |
+| `shelfblazer rename-prefix <type> <XX> [--yes]` | New ID prefix (AB-12 becomes CD-12): files, links, mentions and bookings are rewritten or moved; the old IDs keep working |
 | `shelfblazer lfs-setup [--rewrite-history --yes]` | Stores attached files in Git LFS in an existing repository |
-| `shelfblazer move-to-personal <username> <IDs> [--from FILE] [--yes]` | Moves a person's own lab records into their personal collection (IDs or ranges such as `ST-34..ST-756`): new personal IDs, the lab IDs keep opening the records |
+| `shelfblazer move-to-personal <username> <IDs> [--from FILE] [--yes]` | Moves a person's own lab records into their personal collection (IDs or ranges such as `ST-34..ST-756`): new personal IDs, the lab IDs keep opening the records. A record that has bookings stays: only lab records can be booked |
 | `shelfblazer erase-user <username> --yes [--leave-personal]` | Removes a person for good (see Security). Refuses while the person still has personal items (archived ones count): move them to the lab collection or archive them first |
 | `shelfblazer maintenance on "message"` / `off` / `status` | Read-only maintenance mode, also on the Users page: only administrators (and these commands) change records; everyone else can search and read, sees the message on every page, and gets it instead of a form. It covers the AI assistant too. The switch is `instance/maintenance.json`, never in the data repository. Use it while you change many records at once, restore, or check the data |
 | `shelfblazer set-password`, `set-passphrase`, `import-users` | Accounts from the command line (`import-users`: the stubs of an import folder) |
@@ -267,6 +283,7 @@ A running server picks up commits made by these commands, or by anything else, o
 Versions follow [Semantic Versioning](https://semver.org); see [CHANGELOG.md](CHANGELOG.md).
 To serve several groups from one server, run one instance per group: see Several groups on one server in [deploy/README.md](deploy/README.md).
 Run one server process per instance: the file lock protects git, and the search index lives in memory (about 2,500 records).
+Optional setting `SHELFBLAZER_TZ` (a time zone name such as `Europe/Zurich`): the lab's clock for [booking](#booking); without it the server's time is used.
 
 ## Security
 
