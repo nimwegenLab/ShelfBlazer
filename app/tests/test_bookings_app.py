@@ -2,7 +2,7 @@
 
 The rules are tested in packages/tests/test_bookings.py; here the pages show them right, and refuse what the rules refuse. The clock is
 fixed: it is Monday 14 December 2026, 09:07, in the lab."""
-import datetime as dt, re
+import datetime as dt, json, re
 from html.parser import HTMLParser
 from unittest import mock
 
@@ -531,3 +531,148 @@ class Start(Base):
                 cli.cmd_run(argparse.Namespace(data=self.repo, instance=self.inst, https=False, host="127.0.0.1", port=0, forwarded_allow_ips=None))
         self.assertIn("SHELFBLAZER_TZ", str(cm.exception))
         serve.assert_not_called()
+
+
+class TypesPage(Week):
+    def settings(self, c, **extra):
+        data = {"name": "Kit", "bookable_present": "1", **extra}
+        return self.post(c, "/admin/types/kit/settings", data)
+
+    def stored(self, slug="kit"):
+        with open(f"{self.repo}/config/types/{slug}.yaml", encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_the_type_page_has_the_booking_settings_filled_in(self):
+        page = self.admin.get("/admin/types/kit").text
+        [on] = tags(page, "input", name="bookable")
+        self.assertIn("checked", on)
+        self.assertEqual((tags(page, "input", name="book_max_hours")[0]["value"], tags(page, "input", name="book_days_ahead")[0]["value"]), ("24", "30"))
+        self.assertEqual(len(tags(page, "input", name="bookable_present")), 1)
+        plain = self.admin.get("/admin/types/strain").text
+        self.assertNotIn("checked", tags(plain, "input", name="bookable")[0])
+        self.assertEqual(tags(plain, "input", name="book_max_hours")[0]["value"], "24")                     # the defaults, until booking is switched on
+
+    def test_an_administrator_switches_booking_on_and_off_and_the_bookings_stay(self):
+        strain = self.create("alice", "strain", name="s")
+        r = self.post(self.admin, "/admin/types/strain/settings", {"name": "Strain", "bookable_present": "1", "bookable": "on", "book_max_hours": "6", "book_days_ahead": "14", "book_who": "admin"})
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.stored("strain")["bookable"], {"max_hours": 6, "days_ahead": 14, "who": "admin"})
+        self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), "type strain: settings")
+        self.page(self.admin, rid=strain)                                                                        # the page exists now
+        bookings.book(self.store, self.users.get("root"), strain, "2026-12-15T10:00", "2026-12-15T11:00", note="kept", now=NOW)
+        r = self.post(self.admin, "/admin/types/strain/settings", {"name": "Strain", "bookable_present": "1"})        # box not ticked
+        self.assertNotIn("bookable", self.stored("strain"))
+        self.page(rid=strain, status=404)
+        self.post(self.admin, "/admin/types/strain/settings", {"name": "Strain", "bookable_present": "1", "bookable": "on", "book_max_hours": "24", "book_days_ahead": "30", "book_who": "all"})
+        self.assertIn("kept", self.page(rid=strain, query="?week=2026-12-15"))                                       # the bookings were kept
+
+    def test_values_that_are_not_allowed_are_refused_with_a_sentence(self):
+        before = self.stored()
+        for hours, days, who in (("0", "30", "all"), ("337", "30", "all"), ("many", "30", "all"), ("", "30", "all"), ("24", "0", "all"), ("24", "366", "all"),
+                                 ("24", "x", "all"), ("24", "30", "nobody")):
+            r = self.settings(self.admin, bookable="on", book_max_hours=hours, book_days_ahead=days, book_who=who)
+            self.assertEqual(r.status_code, 303)
+            page = self.admin.get(r.headers["location"]).text
+            self.assertTrue(tags(page, "div", class_="err"), (hours, days, who))
+            self.assertEqual(self.stored(), before, (hours, days, who))
+
+    def test_a_form_that_does_not_mention_booking_leaves_it_alone(self):
+        self.post(self.admin, "/admin/types/kit/settings", {"name": "Kit", "color": "blue"})
+        self.assertEqual(self.stored()["bookable"], KIT["bookable"])
+
+    def test_only_administrators_change_it(self):
+        r = self.settings(self.alice, bookable="on", book_max_hours="2", book_days_ahead="2", book_who="all")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.stored()["bookable"], KIT["bookable"])
+
+
+class BookLink(Week):
+    def test_the_record_page_of_a_bookable_type_has_a_book_link(self):
+        page = self.alice.get(f"/r/{self.kit}").text
+        self.assertEqual([t["_text"].strip() for t in tags(page, "a", href=f"/r/{self.kit}/book")], ["Book"])
+        strain = self.create("alice", "strain", name="s")
+        self.assertEqual(tags(self.alice.get(f"/r/{strain}").text, "a", href=f"/r/{strain}/book"), [])
+
+    def test_a_personal_record_has_no_book_link(self):
+        self.store.save_schema("kit", dict(KIT, permissions={"personal": "all"}), self.root)
+        mine = self.store.create("kit", self.users.get("alice"), "Mine", {}, personal=True)
+        page = self.alice.get(f"/r/{mine}").text
+        self.assertEqual(tags(page, "a", href=re.compile(r"/book$")), [])
+
+    def test_the_menu_has_my_bookings_where_something_can_be_booked(self):
+        page = self.alice.get("/").text
+        [link] = tags(page, "a", href="/me/bookings")
+        self.assertEqual(link["_text"].strip(), "My bookings")
+        self.assertIn("navbook", link["class"].split())
+        self.assertEqual([t["_text"].strip() for t in tags(self.alice.get("/me/bookings").text, "a", aria_current="page", class_="navbook")], ["My bookings"])
+        shut = {k: v for k, v in KIT.items() if k != "bookable"}
+        self.store.save_schema("kit", shut, self.root)
+        self.assertEqual(tags(self.alice.get("/").text, "a", href="/me/bookings"), [])
+
+    def test_the_menu_does_not_offer_what_a_person_cannot_see(self):
+        self.store.save_schema("kit", dict(KIT, permissions={"read": "admin"}), self.root)
+        self.assertEqual(tags(self.alice.get("/").text, "a", href="/me/bookings"), [])
+        self.assertEqual(len(tags(self.admin.get("/").text, "a", href="/me/bookings")), 1)
+
+
+class Mine(Form):
+    def test_it_needs_a_sign_in(self):
+        r = self.client().get("/me/bookings")
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("/login", r.headers["location"])
+
+    def test_the_page_lists_my_coming_bookings_in_order_with_the_item_and_a_cancel_button(self):
+        other = self.create("root", "kit", name="Kit two")
+        later = self.book("alice", "2026-12-18T10:00", "2026-12-18T11:00", note="second", rid=other)
+        first = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:30", note="first")
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00", note="not mine")
+        page = self.alice.get("/me/bookings").text
+        rows = tags(page, "tr", class_="item")
+        self.assertEqual([("first" in r["_text"], "second" in r["_text"]) for r in rows], [(True, False), (False, True)])
+        self.assertIn("Tue 15 Dec 10:00 to 11:30", rows[0]["_text"])
+        self.assertIn("Kit one", rows[0]["_text"])
+        self.assertNotIn("not mine", page)
+        self.assertTrue(tags(page, "a", href=f"/r/{self.kit}/book?week=2026-12-14"))
+        self.assertTrue(tags(page, "a", href=f"/r/{other}/book?week=2026-12-14"))
+        self.assertEqual(sorted(t["action"] for t in tags(page, "form", class_="cancel")),
+                         sorted([f"/r/{self.kit}/book/{first['id']}/cancel", f"/r/{other}/book/{later['id']}/cancel"]))
+
+    def test_what_is_over_or_cancelled_or_a_block_is_not_listed(self):
+        self.book("alice", "2026-12-14T09:00", "2026-12-14T09:30", note="running")
+        gone = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="gone")
+        bookings.cancel(self.store, self.users.get("alice"), self.kit, gone["id"], now=NOW)
+        self.book("root", "2026-12-17T13:00", "2026-12-17T17:00", note="maintenance", block=True)
+        page = self.admin.get("/me/bookings").text
+        self.assertNotIn("maintenance", page)
+        page = self.alice.get("/me/bookings").text
+        self.assertIn("running", page)
+        self.assertNotIn("gone", page)
+        with mock.patch.object(bookings, "lab_now", return_value=dt.datetime(2026, 12, 14, 9, 30)):
+            self.assertIn("no bookings coming up", self.alice.get("/me/bookings").text)
+
+    def test_nothing_of_a_record_the_person_can_no_longer_see(self):
+        mine = self.create("root", "kit", name="Hidden kit")
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00", note="SECRETNOTE", rid=mine)
+        self.assertIn("SECRETNOTE", self.bob.get("/me/bookings").text)
+        self.store.set_archived(mine, self.users.get("root"), True)
+        page = self.bob.get("/me/bookings").text
+        self.assertNotIn("SECRETNOTE", page)
+        self.assertNotIn("Hidden kit", page)
+
+    def test_cancelling_from_the_page_comes_back_to_it(self):
+        b = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00")
+        page = self.alice.get("/me/bookings").text
+        self.assertEqual([t["value"] for t in tags(page, "input", name="from")], ["me"])
+        r = self.post(self.alice, f"/r/{self.kit}/book/{b['id']}/cancel", {"from": "me"})
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/me/bookings"))
+        self.assertIn("Cancelled", self.alice.get("/me/bookings").text)
+        r = self.post(self.alice, f"/r/{self.kit}/book/{b['id']}/cancel", {"from": "https://example.org/"})
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book")                          # nothing but "me" is followed
+
+    def test_reading_the_page_changes_nothing_and_is_clean_html(self):
+        self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="<i>x</i>")
+        before = self.commits()
+        page = self.alice.get("/me/bookings").text
+        self.assertEqual(self.commits(), before)
+        self.assertNotIn("<i>x</i>", page)
+        self.assertNotRegex(page, r"\sstyle=")

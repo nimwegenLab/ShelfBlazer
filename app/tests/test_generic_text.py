@@ -50,7 +50,7 @@ class Pages(Base):
 
     def test_no_page_names_another_groups_types_or_history(self):
         pages = ["/", "/?q=guide", "/t/book", "/t/book?c=mine", "/t/book/new", "/t/tool/new", f"/r/{self.book}", f"/r/{self.tool}",
-                 f"/r/{self.tool}/edit", f"/r/{self.tool}/book", "/t/book/import", "/scan?c=123", "/help", "/me",
+                 f"/r/{self.tool}/edit", f"/r/{self.tool}/book", "/me/bookings", "/t/book/import", "/scan?c=123", "/help", "/me",
                  "/admin/types", "/admin/types/book", "/admin/types/tool", "/admin/users", "/admin/help"]
         root = self.client("root")
         found = {}

@@ -153,7 +153,13 @@ class Matrix(McpBase):
         secret = "SECRETBOOKING"
         bookings.book(self.store, alice, archived, "2026-12-21T10:00", "2026-12-21T11:00", note=f"{secret} one", now=then)
         bookings.book(self.store, root, self.hidden_t, "2026-12-21T10:00", "2026-12-21T11:00", note=f"{secret} two", now=then)
+        bookings.book(self.store, self.users.get("bob"), archived, "2026-12-22T10:00", "2026-12-22T11:00", note=f"{secret} three", now=then)     # Bob's own booking
+        self.assertIn(secret, self.get("/me/bookings").text)                                    # his page lists it while he can see the record
         self.store.set_archived(archived, alice, True)
+        page = self.get("/me/bookings")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(secret, page.text)                                                      # and not once it is hidden from him
+        self.assert_clean(page, "/me/bookings")
         for rid in (archived, self.hidden_t, self.hidden_p):
             for query in ("", "?week=2026-12-21", "?full=1&week=2026-12-21"):
                 r = self.get(f"/r/{rid}/book{query}")
@@ -271,7 +277,7 @@ class Matrix(McpBase):
                    "/scan/link", "/r/{rid}/archive", "/r/{rid}/files", "/r/{rid}/files/delete", "/t/{slug}/export",
                    "/t/{slug}/export/download", "/t/{slug}/bulk", "/t/{slug}/bulk/apply", "/move", "/move/confirm", "/move/preview",
                    "/t/{slug}/import", "/t/{slug}/import/preview", "/t/{slug}/import/apply", "/t/{slug}/import/done/{sha}",
-                   "/r/{rid}/book", "/r/{rid}/book/{booking_id}/cancel"}       # test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing
+                   "/r/{rid}/book", "/r/{rid}/book/{booking_id}/cancel", "/me/bookings"}       # test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing
         routes = {getattr(r, "path", None) for r in self.app.routes} - {None}
         missing = sorted(p for p in routes if p not in checked and p not in EXEMPT)
         self.assertEqual(missing, [], "a new route: add a check for hidden records above, or list it in EXEMPT with the reason")

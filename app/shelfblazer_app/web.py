@@ -149,6 +149,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                     appearance=appearance_of(request), look=look_of(request), hue=hue_of, type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
                     here=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                     can_scan=bool(u) and bool(scanning.types(store, u)), my_nav=my_types(u),
+                    book_nav=any(perms.bookable_setting(store.schemas[s]) is not None for s in ok),
                     maintenance=mode, mcp_enabled=bool(endpoint), ai_set_up=bool(endpoint) and bool(u) and bool(users.tokens_of(u["username"])))
         response = templates.TemplateResponse(request, template, {**base, **ctx}, status_code=status)
         shown = idlabels.labels(response.body.decode("utf-8"), u["uid"] if u else None, display, tag)     # keys of personal records -> ST-P3[AG]
@@ -188,7 +189,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                 u = user_of(request)
                 return f"my:{slug}" if u and p.owner == u["uid"] else None
             return slug
-        return ("admin" if path.startswith("/admin") else "help" if path.startswith("/help")
+        return ("admin" if path.startswith("/admin") else "help" if path.startswith("/help") else "bookings" if path.startswith("/me/bookings")
                 else "assistant" if path.startswith(("/me/assistant", "/me/tokens")) else "me" if path.startswith("/me")
                 else "home" if path == "/" else None)
 

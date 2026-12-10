@@ -122,7 +122,7 @@ def register(app, c):
                 continue
             refs.setdefault((r["type"], label), []).append(r)
         return render(request, "record.html", rec=rec, picture=picture(rec), schema=store.schemas[slug], rows=rows, blocks_=record_blocks(rec, store.schemas[slug]), refs=refs,
-                      edit_mode=perms.setting(store.schemas[slug], "edit"),
+                      edit_mode=perms.setting(store.schemas[slug], "edit"), bookable=perms.is_bookable(rec, store.schemas[slug]),
                       history=[dict(h, author=display(h["author"]), subject=UID_IN_TEXT.sub(lambda m: display(m.group(0)), h["subject"])) for h in store.history(rid)],
                       file_sections=[(f["key"], f["label"], attachment_info(rec, f["key"]), "files-" + f["key"])
                                      for f in store.schemas[slug]["fields"] if fieldrules.is_file_input(f)])

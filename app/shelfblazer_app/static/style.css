@@ -296,7 +296,7 @@ ul.timeline .ago{flex:none;margin-left:auto;color:var(--muted);white-space:nowra
 
 /* ---- Scan: the first row of the desktop sidebar, an icon button next to the menu button on phones */
 .navscan .ico{width:15px;height:15px;color:var(--muted)}                         /* left edges of the icon, the headings and the dots: all 8px */
-.navsearch .ico{width:15px;height:15px;color:var(--muted)}
+.navsearch .ico{width:15px;height:15px;color:var(--muted)}.navbook{margin-top:10px}.navbook .ico{width:15px;height:15px;color:var(--muted)}
 .navsearch+a:not(.navscan),.navscan+a{margin-top:10px}                                                       /* first in the menu: a gap before the types when there is no heading */
 .headscan,.headsearch{display:none}
 .home .scan-open.on{display:none}                                                 /* Scan lives in the sidebar, or the header on phones */

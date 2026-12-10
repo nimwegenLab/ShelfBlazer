@@ -194,6 +194,7 @@ def register(app, c):
         key = store.resolve(rid, user["uid"])
         form = await read_form(request)
         week, full = monday_text(str(form.get("week", ""))), form.get("full") == "1"
+        back = "/me/bookings" if form.get("from") == "me" else week_url(key, week, full)           # nothing else is followed
         try:
             done = bookings.cancel(store, user, key, booking_id)
         except Conflict as e:                                      # already cancelled, or over: say so on the week
@@ -202,4 +203,14 @@ def register(app, c):
             return week_page(request, user, key, week or "", full, 503, message=str(e))
         else:
             c.flash(request, f"Cancelled: {when(done)}.")
-        return RedirectResponse(week_url(key, week, full), 303)
+        return RedirectResponse(back, 303)
+
+    @app.get("/me/bookings", response_class=HTMLResponse)
+    async def my_bookings(request: Request):
+        """The person's own bookings that have not ended, over every record they may see (a record that is hidden from them is not listed)."""
+        user = c.need_user(request)
+        now = bookings.lab_now()
+        paused = store.read_only() is not None and not perms.is_admin(user)
+        items = [dict(rid=rec["id"], name=rec["name"], id=b["id"], note=b["note"], when=when(b), week=monday_of(bookings.span(b)[0].date()).isoformat(),
+                      cancel=not paused) for rec, b in bookings.my_bookings(store, user, now)]
+        return c.render(request, "my_bookings.html", items=items)
