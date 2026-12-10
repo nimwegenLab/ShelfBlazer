@@ -367,5 +367,22 @@ table.keys{max-width:760px}table.keys th{width:1%;white-space:nowrap;text-align:
 @media (hover:none) and (pointer:coarse){.keyhint{display:none}}
 /* The AI assistant runs on a computer (Claude Code). On touch-only devices (phones, tablets) the hints to use it (new-record form) are
    hidden, and its page says that the setup needs a computer. Last in the file, so that no earlier rule overrides it */
+/* booking: the week of a record (one row for every 15 minutes, a booking is a cell with a rowspan) */
+.calnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}.calnav .weeklabel{margin:0 8px 0 4px}.calnav .calview{margin-left:auto;font-size:12px}
+.calwrap{overflow-x:auto;margin:0 0 4px}
+table.cal{table-layout:fixed;min-width:42rem;border-collapse:collapse}
+table.cal th,table.cal td{padding:0 6px;height:1.25rem;line-height:1.25rem;border-bottom:0;border-left:1px solid var(--line);vertical-align:top;white-space:normal}
+table.cal tbody tr:hover{background:transparent}
+table.cal thead th{position:static;text-align:center;border-bottom:1px solid var(--fg)}table.cal thead th:first-child{width:3.5rem;border-left:0}
+table.cal thead th.today{color:var(--c-ink,var(--fg));border-bottom:2px solid var(--c,var(--link))}
+table.cal th.hr{width:3.5rem;padding:0 6px 0 0;border-left:0;border-top:1px solid var(--line);font-weight:400;font-size:12px;color:var(--muted);text-align:right}
+table.cal tr.hour td{border-top:1px solid var(--line)}
+table.cal td.free.past{background:var(--hover)}
+table.cal td.bk{background:var(--c-soft);color:var(--c-ink);border-left:3px solid var(--c);border-top:1px solid var(--bg);font-size:12px;line-height:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+table.cal td.bk.mine{font-weight:600}
+table.cal td.bk.block{background:var(--hover);color:var(--fg);border-left:3px dashed var(--line-strong)}
+table.cal td.bk .who{font-weight:600}table.cal td.bk .note{font-weight:400}table.cal td.bk .more{font-weight:400;opacity:.8}
+table.bklist{max-width:46rem}table.bklist td:first-child{white-space:nowrap}
+@media print{.calnav{display:none}}
 .phoneonly{display:none}
 @media (hover:none) and (pointer:coarse){.aihint{display:none}.phoneonly{display:block}}

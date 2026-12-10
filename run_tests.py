@@ -26,6 +26,8 @@ BACKUP = ("backup_archive", "backup_push")                                   # t
 FEATURES = (
     ("accounts.py templates/me.html templates/_me_tabs.html templates/login.html templates/signup.html",
      "app security_app users_admin_app collections_app permissions_app help_app"),
+    ("bookings.py templates/booking.html",
+     "bookings_app visibility_matrix permissions_app help_app"),
     ("bulk.py templates/bulk.html templates/bulk_result.html",
      "bulk_app archive_app collections_app computed_app home_app import_app permissions_app places_app privacy_app"),
     ("cli.py", "cli collections_app maintenance_app privacy_app"),

@@ -115,7 +115,8 @@ def _write(path, items):
     write_text(path, "[\n" + ",\n".join(line(b) for b in sorted(items, key=lambda b: (b["start"] or "", b["id"] or ""))) + "\n]\n")
 
 
-def _span(b):
+def span(b):
+    """(start, end) of a booking, as datetimes."""
     try:
         return dt.datetime.strptime(b["start"], TIME_FORMAT), dt.datetime.strptime(b["end"], TIME_FORMAT)
     except (TypeError, ValueError):
@@ -141,7 +142,7 @@ def list_bookings(store, actor, rid, start, end, include_cancelled=False):
     found = []
     for _, path in _files(store, rid, last=fmt(hi)[:7]):
         for b in _read(path):
-            first, last = _span(b)
+            first, last = span(b)
             if (include_cancelled or not b["cancelled_at"]) and first < hi and lo < last:
                 found.append(b)
     return sorted(found, key=lambda b: (b["start"], b["id"]))
@@ -162,19 +163,19 @@ def my_bookings(store, actor, now=None):
         except NotFound:
             continue
         for _, path in _files(store, rid):
-            out += [(rec, b) for b in _read(path) if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"] and _span(b)[1] > now]
+            out += [(rec, b) for b in _read(path) if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"] and span(b)[1] > now]
     return sorted(out, key=lambda rb: (rb[1]["start"], rb[0]["id"], rb[1]["id"]))
 
 
 def cancellable(actor, booking, now=None):
     """Whether this person may cancel this booking now: the person who made it or an administrator, while it has not ended or been
     cancelled."""
-    return perms.can_cancel(actor, booking) and not booking.get("cancelled_at") and _span(booking)[1] > (now or lab_now())
+    return perms.can_cancel(actor, booking) and not booking.get("cancelled_at") and span(booking)[1] > (now or lab_now())
 
 
 # ---------------------------------------------------------------------------------------------- writing
 def _when(b):
-    first, last = _span(b)
+    first, last = span(b)
     return f"{first:%d %b %H:%M} to {last:%H:%M}" if first.date() == last.date() else f"{first:%d %b %H:%M} to {last:%d %b %H:%M}"
 
 
@@ -221,7 +222,7 @@ def book(store, actor, rid, start, end, note="", block=False, now=None):
         for month, _, items in files:
             for b in items:
                 if month <= fmt(last)[:7] and not b["cancelled_at"]:
-                    old_first, old_last = _span(b)
+                    old_first, old_last = span(b)
                     if first < old_last and old_first < last:                    # the one rule of overlap
                         what = f"blocked ({b['note']})" if b["block"] and b["note"] else "blocked" if b["block"] else f"booked by {store.person_name(b['by'])}"
                         raise Conflict(f"That time is already {what}: {_when(b)}.")
@@ -253,7 +254,7 @@ def cancel(store, actor, rid, booking_id, now=None):
                     raise Forbidden("only the person who booked, or an administrator, can cancel this booking")
                 if b["cancelled_at"]:
                     raise Conflict("this booking is already cancelled")
-                if _span(b)[1] <= now:
+                if span(b)[1] <= now:
                     raise Conflict("this booking has ended: it stays in the record")
                 b["cancelled_at"], b["cancelled_by"] = now.replace(microsecond=0).isoformat(), actor["uid"]
                 _write(path, items)

@@ -1,0 +1,297 @@
+"""Booking pages (design section 21): the week of a record that can be booked, booking and cancelling, the person's own bookings.
+
+The rules are tested in packages/tests/test_bookings.py; here the pages show them right, and refuse what the rules refuse. The clock is
+fixed: it is Monday 14 December 2026, 09:07, in the lab."""
+import datetime as dt, re
+from html.parser import HTMLParser
+from unittest import mock
+
+from shelfblazer import bookings
+from test_app import Base, STRAIN, tags
+
+NOW = dt.datetime(2026, 12, 14, 9, 7)
+KIT = {"name": "Kit", "prefix": "KT", "icon": "box", "list_columns": ["id", "name"], "bookable": {"max_hours": 24, "days_ahead": 30, "who": "all"},
+       "fields": [{"key": "name", "label": "Name", "type": "text", "required": True}]}
+DAYS = 7
+
+
+class _Calendar(HTMLParser):
+    """The table with class "cal": its header cells, and its body rows as lists of cells (tag, attributes, text)."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.heads, self.rows, self.table, self.part, self.cell = [], [], False, None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: v or "" for k, v in attrs}
+        if tag == "table" and "cal" in a.get("class", "").split():
+            self.table = True
+        elif self.table and tag in ("thead", "tbody"):
+            self.part = tag
+        elif self.table and tag == "tr" and self.part == "tbody":
+            self.rows.append([])
+        elif self.table and tag in ("th", "td"):
+            self.cell = dict(a, _tag=tag, _text="")
+            (self.heads if self.part == "thead" else self.rows[-1]).append(self.cell)
+
+    def handle_endtag(self, tag):
+        if tag == "table":
+            self.table = False
+        elif tag in ("th", "td"):
+            self.cell = None
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell["_text"] += data
+
+
+def calendar(page):
+    """(header cells, rows, columns): ``columns`` is one list of the day columns' cells, as a browser lays them out with their rowspans.
+    A table a browser would draw with a gap, an overlap or a column of the wrong height fails here."""
+    p = _Calendar()
+    p.feed(page)
+    days = [h for h in p.heads if h["_tag"] == "th"][1:]
+    taken = [[None] * len(days) for _ in p.rows]
+    placed = []
+    for r, row in enumerate(p.rows):
+        c = 0
+        for cell in row:
+            if cell["_tag"] == "th":                                            # the hour at the left: one every four rows
+                assert cell.get("rowspan") == "4" and r % 4 == 0, (r, cell)
+                continue
+            while c < len(days) and taken[r][c] is not None:
+                c += 1
+            assert c < len(days), f"row {r} has more cells than days"
+            span = int(cell.get("rowspan", "1"))
+            for k in range(span):
+                assert r + k < len(p.rows), f"a cell in row {r} reaches below the table"
+                assert taken[r + k][c] is None, f"two cells share row {r + k}, column {c}"
+                taken[r + k][c] = cell
+            placed.append(dict(cell, col=c, row=r, span=span))
+            c += 1
+    for r in range(len(taken)):
+        assert None not in taken[r], f"row {r} has a gap"
+    return days, p.rows, placed
+
+
+class Week(Base):
+    def setUp(self):
+        super().setUp()
+        self.root = self.users.get("root")
+        self.store.save_schema("kit", KIT, self.root, create=True)
+        self.kit = self.create("root", "kit", name="Kit one")
+        clock = mock.patch.object(bookings, "lab_now", return_value=NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.alice, self.bob, self.admin = self.client("alice"), self.client("bob"), self.client("root")
+
+    def book(self, who, start, end, note="", block=False, rid=None):
+        return bookings.book(self.store, self.users.get(who), rid or self.kit, start, end, note=note, block=block, now=NOW)
+
+    def page(self, c=None, query="", status=200, rid=None):
+        r = (c or self.alice).get(f"/r/{rid or self.kit}/book{query}")
+        self.assertEqual(r.status_code, status, r.text[:300])
+        return r.text
+
+    def cells(self, page, **want):
+        """The booked cells of the table (not the free ones) that have these properties, day by day and from the top of each day."""
+        found = [c for c in calendar(page)[2] if "bk" in c.get("class", "").split() and all(c.get(k) == v for k, v in want.items())]
+        return sorted(found, key=lambda c: (c["col"], c["row"]))
+
+    def at(self, cell, full=False):
+        """The time a placed cell starts, as hours and minutes, from its row."""
+        first = 0 if full else 7 * 60
+        return divmod(first + cell["row"] * 15, 60)
+
+
+class Page(Week):
+    def test_it_needs_a_sign_in(self):
+        r = self.client().get(f"/r/{self.kit}/book")
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("/login", r.headers["location"])
+
+    def test_the_head_names_the_record_and_has_the_tabs(self):
+        page = self.page()
+        self.assertIn("Kit one", page)
+        self.assertEqual([t["_text"] for t in tags(page, "span", class_="idtag")][:1], [self.kit])
+        tabs = tags(page, "a", href=f"/r/{self.kit}")
+        self.assertTrue(tabs and tabs[0]["_text"] == "Details")
+        self.assertEqual([t["_text"] for t in tags(page, "a", href=f"/r/{self.kit}/book", aria_current="page")], ["Book"])
+        self.assertIn("week of 14 Dec 2026", page)
+
+    def test_a_week_has_seven_days_from_monday_and_today_is_marked(self):
+        days, rows, _ = calendar(self.page())
+        self.assertEqual([d["_text"].strip() for d in days], ["Mon 14", "Tue 15", "Wed 16", "Thu 17", "Fri 18", "Sat 19", "Sun 20"])
+        self.assertEqual([("today" in d.get("class", "").split()) for d in days], [True] + [False] * 6)
+        self.assertEqual(len(rows), 52)                                              # 07:00 to 20:00 in quarters of an hour
+        self.assertEqual([r[0]["_text"].strip() for r in rows if r[0]["_tag"] == "th"], [f"{h:02d}:00" for h in range(7, 20)])
+
+    def test_the_whole_day_on_request_and_a_link_to_it(self):
+        page = self.page()
+        self.assertTrue(tags(page, "a", href=f"/r/{self.kit}/book?full=1"))
+        whole = self.page(query="?full=1")
+        self.assertEqual(len(calendar(whole)[1]), 96)
+        self.assertEqual([r[0]["_text"].strip() for r in calendar(whole)[1] if r[0]["_tag"] == "th"][:2], ["00:00", "01:00"])
+        self.assertTrue(tags(whole, "a", href=f"/r/{self.kit}/book"))                 # and back to the working hours
+
+    def test_a_booking_is_a_cell_with_a_row_for_every_quarter(self):
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:30", note="calibration")
+        [cell] = self.cells(self.page())
+        self.assertEqual((cell["col"], self.at(cell), cell["span"]), (1, (10, 0), 6))     # Tuesday, 10:00, six quarters
+        self.assertIn("Bob B", cell["_text"])
+        self.assertIn("calibration", cell["_text"])
+
+    def test_the_free_cells_say_which_quarter_they_are(self):
+        free = [c for c in calendar(self.page())[2] if "free" in c.get("class", "").split()]
+        self.assertEqual(len(free), 52 * 7)
+        self.assertEqual(free[0]["data-slot"], "2026-12-14T07:00")
+        self.assertEqual({c["data-slot"] for c in free if c["col"] == 2 and c["row"] in (0, 51)}, {"2026-12-16T07:00", "2026-12-16T19:45"})
+
+    def test_everyone_who_sees_the_record_sees_who_booked_and_my_own_say_you(self):
+        self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00")
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00")
+        for c, mine, other in ((self.alice, "Tue", "Bob B"), (self.bob, "Wed", "Alice A")):
+            cells = self.cells(self.page(c))
+            self.assertEqual(len(cells), 2)
+            self.assertTrue(any("You" in x["_text"] and "mine" in x["class"].split() for x in cells), c)
+            self.assertTrue(any(other in x["_text"] for x in cells), c)
+        self.assertNotIn("Alice A", " ".join(x["_text"] for x in self.cells(self.page(self.alice))))
+
+    def test_a_block_says_blocked_and_why(self):
+        self.book("root", "2026-12-17T13:00", "2026-12-17T17:00", note="maintenance", block=True)
+        self.book("root", "2026-12-18T13:00", "2026-12-18T14:00", block=True)
+        cells = self.cells(self.page())
+        self.assertTrue(all("block" in c["class"].split() for c in cells))
+        self.assertEqual(cells[0]["_text"].strip(), "Blocked: maintenance")
+        self.assertEqual(cells[1]["_text"].strip(), "Blocked")
+
+    def test_a_cancelled_booking_is_gone_from_the_week(self):
+        b = self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00")
+        bookings.cancel(self.store, self.users.get("bob"), self.kit, b["id"], now=NOW)
+        self.assertEqual(self.cells(self.page()), [])
+
+    def test_a_booking_over_midnight_is_cut_at_the_edges_of_each_day_and_says_it_goes_on(self):
+        self.book("bob", "2026-12-15T22:00", "2026-12-16T02:00")
+        tue, wed = self.cells(self.page(query="?full=1"), col=1), self.cells(self.page(query="?full=1"), col=2)
+        self.assertEqual((self.at(tue[0], True), tue[0]["span"]), ((22, 0), 8))
+        self.assertIn("until Wed 16 Dec 02:00", tue[0]["_text"])
+        self.assertEqual((self.at(wed[0], True), wed[0]["span"]), ((0, 0), 8))
+        self.assertIn("from Tue 15 Dec 22:00", wed[0]["_text"])
+
+    def test_the_working_hours_cut_a_booking_too(self):
+        self.book("bob", "2026-12-15T18:00", "2026-12-15T22:00")
+        [cell] = self.cells(self.page())
+        self.assertEqual((self.at(cell), cell["span"]), ((18, 0), 8))                    # to 20:00
+        self.assertIn("until 22:00", cell["_text"])
+
+    def test_a_run_of_several_days_fills_the_days_between(self):
+        self.store.save_schema("kit", dict(KIT, bookable=dict(KIT["bookable"], max_hours=72)), self.root)
+        self.book("bob", "2026-12-15T08:00", "2026-12-17T08:00")
+        cells = self.cells(self.page())
+        self.assertEqual([(c["col"], self.at(c), c["span"]) for c in cells], [(1, (8, 0), 48), (2, (7, 0), 52), (3, (7, 0), 4)])
+
+    def test_a_booking_from_the_month_before_shows_in_the_week_that_reaches_into_it(self):
+        self.book("bob", "2026-12-31T22:00", "2027-01-01T02:00")
+        page = self.page(query="?week=2026-12-28&full=1")
+        self.assertEqual([(c["col"], c["span"]) for c in self.cells(page)], [(3, 8), (4, 8)])
+        self.assertIn("week of 28 Dec 2026", page)
+
+    def test_bookings_outside_the_working_hours_are_announced_with_a_link(self):
+        self.book("bob", "2026-12-15T05:00", "2026-12-15T06:00")
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00")
+        page = self.page()
+        self.assertEqual(self.cells(page, col=1), [])
+        self.assertIn("1 booking outside 07:00 to 20:00", page)
+        self.assertNotIn("outside 07:00 to 20:00", self.page(query="?full=1"))
+        self.book("bob", "2026-12-17T20:00", "2026-12-17T21:00")
+        self.assertIn("2 bookings outside 07:00 to 20:00", self.page())
+
+    def test_the_list_under_the_table_has_every_booking_of_the_week(self):
+        self.book("bob", "2026-12-15T05:00", "2026-12-15T06:00", note="early")
+        self.book("alice", "2026-12-21T10:00", "2026-12-21T11:00")
+        page = self.page()
+        self.assertIn("Bookings this week", page)
+        rows = [r["_text"] for r in tags(page, "tr", class_="item")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Bob B", rows[0])
+        self.assertIn("early", rows[0])
+        self.assertIn("Tue 15 Dec 05:00 to 06:00", rows[0])
+        self.assertIn("No bookings this week", self.page(query="?week=2026-12-28"))
+
+
+class Weeks(Week):
+    def test_the_links_go_to_the_week_before_this_week_and_the_week_after(self):
+        page = self.page()
+        self.assertEqual([t["_text"].strip() for t in tags(page, "a", class_="prev")], ["‹"])
+        self.assertTrue(tags(page, "a", class_="prev", href=f"/r/{self.kit}/book?week=2026-12-07"))
+        self.assertTrue(tags(page, "a", class_="next", href=f"/r/{self.kit}/book?week=2026-12-21"))
+        self.assertTrue(tags(page, "a", class_="today", href=f"/r/{self.kit}/book"))
+        later = self.page(query="?week=2026-12-21&full=1")
+        self.assertTrue(tags(later, "a", class_="prev", href=f"/r/{self.kit}/book?week=2026-12-14&full=1"))     # the whole-day view stays
+        self.assertTrue(tags(later, "a", class_="today", href=f"/r/{self.kit}/book?full=1"))
+
+    def test_any_day_of_the_week_shows_that_week(self):
+        for day in ("2026-12-21", "2026-12-23", "2026-12-27"):
+            page = self.page(query=f"?week={day}")
+            self.assertIn("week of 21 Dec 2026", page, day)
+            self.assertEqual(calendar(page)[0][0]["_text"].strip(), "Mon 21")
+        self.assertEqual([("today" in d.get("class", "").split()) for d in calendar(self.page(query="?week=2026-12-21"))[0]], [False] * 7)
+
+    def test_what_is_not_a_date_shows_this_week(self):
+        for bad in ("?week=tomorrow", "?week=", "?week=2026-13-40", "?week=0001-01-01", "?week=9999-12-31", "?week=20261221x"):
+            self.assertIn("week of 14 Dec 2026", self.page(query=bad), bad)
+
+    def test_the_past_is_shaded_and_the_future_is_not(self):
+        free = [c for c in calendar(self.page())[2] if "free" in c.get("class", "").split()]
+        past = {c["data-slot"] for c in free if "past" in c["class"].split()}
+        self.assertIn("2026-12-14T08:45", past)
+        self.assertNotIn("2026-12-14T09:00", past)                                       # the step that has begun still counts
+        self.assertFalse({s for s in past if s > "2026-12-14T09:00"})
+        last = [c for c in calendar(self.page(query="?week=2026-12-07"))[2] if "free" in c.get("class", "").split()]
+        self.assertTrue(all("past" in c["class"].split() for c in last))
+
+
+class Refused(Week):
+    def test_a_record_nobody_may_see_is_not_found_and_shows_nothing(self):
+        self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="SECRETNOTE")
+        self.store.set_archived(self.kit, self.users.get("root"), True)
+        for c in (self.alice, self.bob):
+            page = self.page(c, status=404)
+            self.assertNotIn("SECRETNOTE", page)
+        self.assertIn("SECRETNOTE", self.page(self.admin))
+
+    def test_the_creator_of_an_archived_record_still_sees_its_bookings(self):
+        mine = self.create("alice", "kit", name="Alice's kit")
+        self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", rid=mine)
+        self.store.set_archived(mine, self.users.get("alice"), True)
+        self.assertEqual(len(self.cells(self.page(rid=mine))), 1)
+        self.page(self.bob, rid=mine, status=404)
+
+    def test_what_cannot_be_booked_is_not_found(self):
+        strain = self.create("alice", "strain", name="s")
+        self.page(rid=strain, status=404)
+        self.page(rid="KT-99", status=404)
+        self.page(rid="nonsense", status=404)
+        self.store.save_schema("kit", dict(KIT, permissions={"personal": "all"}), self.root)
+        mine = self.store.create("kit", self.users.get("alice"), "Mine", {}, personal=True)
+        self.page(rid=mine, status=404)
+
+    def test_any_type_with_the_setting_has_a_page_nothing_is_tied_to_a_name(self):
+        self.store.save_schema("strain", dict(STRAIN, bookable={}), self.root)
+        strain = self.create("alice", "strain", name="s")
+        self.assertEqual(len(calendar(self.page(rid=strain))[1]), 52)                    # any type: only the setting counts
+
+    def test_reading_the_page_changes_nothing(self):
+        before = self.commits()
+        for query in ("", "?week=2026-12-21", "?full=1"):
+            self.page(query=query)
+        self.assertEqual(self.commits(), before)
+
+    def test_the_page_has_no_style_attribute_and_no_script_in_it(self):
+        """The security policy makes the browser ignore both, silently."""
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00")
+        page = self.page()
+        self.assertNotRegex(page, r"\sstyle=")
+        self.assertEqual(re.findall(r"<script(?![^>]*\ssrc=)[^>]*>", page), [])
+
+    def commits(self):
+        return int(self.store.git("rev-list", "--count", "HEAD"))

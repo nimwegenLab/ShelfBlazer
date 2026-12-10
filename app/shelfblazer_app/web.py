@@ -1,5 +1,5 @@
 """FastAPI application: builds the app (sessions, templates, the shared helpers every page uses) and registers the route modules:
-lists (home, search, lists), records, accounts, users_admin, bulk, export, records_import, files, types_admin, help."""
+lists (home, search, lists), records, accounts, users_admin, bulk, export, records_import, files, types_admin, help, bookings."""
 import json, os, re, secrets
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -227,7 +227,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
 
     app.state.time_ago = time_ago
 
-    from . import accounts, bulk, export, files as files_routes, help as help_page, lists, move, records, records_import, scan, types_admin, users_admin
+    from . import accounts, bookings, bulk, export, files as files_routes, help as help_page, lists, move, records, records_import, scan, types_admin, users_admin
     ctx = SimpleNamespace(store=store, users=users, index=index, render=render, need_user=need_user, need_admin=need_admin, user_of=user_of,
                           check_csrf=check_csrf, flash=flash, display=display, tagger=tagger, off_loop=off_loop,
                           form_descriptors=form_descriptors, type_hue=type_hue, computed_cell=computed_cell, present=present, cell=cell, label_of=label_of, picture=picture, ordered_types=ordered_types,
@@ -244,6 +244,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
     scan.register(app, ctx)
     move.register(app, ctx)
     help_page.register(app, ctx)
+    bookings.register(app, ctx)
     if endpoint:
         endpoint.mount(app)
     return app
