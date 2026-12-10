@@ -97,6 +97,9 @@ class Week(Base):
         found = [c for c in calendar(page)[2] if "bk" in c.get("class", "").split() and all(c.get(k) == v for k, v in want.items())]
         return sorted(found, key=lambda c: (c["col"], c["row"]))
 
+    def commits(self):
+        return int(self.store.git("rev-list", "--count", "HEAD"))
+
     def at(self, cell, full=False):
         """The time a placed cell starts, as hours and minutes, from its row."""
         first = 0 if full else 7 * 60
@@ -293,5 +296,238 @@ class Refused(Week):
         self.assertNotRegex(page, r"\sstyle=")
         self.assertEqual(re.findall(r"<script(?![^>]*\ssrc=)[^>]*>", page), [])
 
-    def commits(self):
-        return int(self.store.git("rev-list", "--count", "HEAD"))
+
+class Form(Week):
+    def submit(self, c, start, end, note="", rid=None, **extra):
+        return self.post(c, f"/r/{rid or self.kit}/book", {"start": start, "end": end, "note": note, **extra})
+
+    def listed(self, week_from="2026-12-01T00:00", to="2027-02-01T00:00", rid=None):
+        return bookings.list_bookings(self.store, self.root, rid or self.kit, week_from, to)
+
+    def errors(self, page):
+        return " ".join(t["_text"] for t in tags(page, "span", class_="err"))
+
+    def uid(self, name):
+        return self.users.get(name)["uid"]
+
+
+class Booking(Form):
+    def test_the_form_has_two_date_times_a_note_and_a_button_and_starts_at_the_next_hour(self):
+        page = self.page()
+        [start] = tags(page, "input", name="start")
+        [end] = tags(page, "input", name="end")
+        self.assertEqual((start["type"], start["step"], start["value"]), ("datetime-local", "900", "2026-12-14T10:00"))
+        self.assertEqual((end["type"], end["step"], end["value"]), ("datetime-local", "900", "2026-12-14T11:00"))
+        self.assertEqual(len(tags(page, "input", name="note")), 1)
+        self.assertEqual([b["_text"] for b in tags(page, "button", class_="primary")], ["Book"])
+        self.assertTrue(tags(page, "input", name="csrf_token"))
+        self.assertEqual(tags(page, "form", action=f"/r/{self.kit}/book", method="post")[0]["class"].split()[0], "edit")
+
+    def test_a_booking_is_saved_as_one_commit_under_the_persons_id_and_the_week_shows_it(self):
+        before = self.commits()
+        r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:30", "calibration")
+        self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{self.kit}/book?week=2026-12-14"))
+        self.assertEqual(self.commits(), before + 1)
+        self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), f"{self.kit}: book by {self.uid('alice')}")
+        self.assertEqual(self.store.git("log", "-1", "--format=%an").strip(), self.uid("alice"))
+        [b] = self.listed()
+        self.assertEqual((b["start"], b["end"], b["by"], b["note"]), ("2026-12-15T10:00", "2026-12-15T11:30", self.uid("alice"), "calibration"))
+        page = self.alice.get(r.headers["location"]).text
+        self.assertIn("Booked", page)
+        self.assertIn("Tue 15 Dec 10:00 to 11:30", page)
+        self.assertEqual(len(self.cells(page)), 1)
+
+    def test_the_whole_day_view_stays_after_booking(self):
+        r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", full="1")
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?week=2026-12-14&full=1")
+
+    def test_a_taken_time_is_refused_with_who_has_it_and_nothing_is_written(self):
+        self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00")
+        before = self.commits()
+        r = self.submit(self.bob, "2026-12-15T10:30", "2026-12-15T11:30", "mine please")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("already booked by Alice A", r.text)
+        self.assertEqual(self.commits(), before)
+        self.assertEqual(len(self.listed()), 1)
+        [start] = tags(r.text, "input", name="start")
+        self.assertEqual(start["value"], "2026-12-15T10:30")                                   # what was typed stays
+        self.assertEqual(tags(r.text, "input", name="note")[0]["value"], "mine please")
+
+    def test_two_browsers_cannot_get_the_same_time(self):
+        a, b = self.client("alice"), self.client("bob")
+        results = [self.submit(c, "2026-12-16T14:00", "2026-12-16T15:00").status_code for c in (a, b)]
+        self.assertEqual(sorted(results), [303, 409])
+        self.assertEqual(len(self.listed()), 1)
+
+    def test_what_the_rules_refuse_comes_back_with_the_reason_next_to_the_field(self):
+        for start, end, field, words in (("2026-12-15T10:00", "2026-12-15T09:00", "end", "after the start"),
+                                         ("2026-12-15T10:10", "2026-12-15T11:00", "start", "quarter hour"),
+                                         ("2026-12-15T10:00", "2026-12-16T10:15", "end", "24 hours"),
+                                         ("2026-12-13T10:00", "2026-12-13T11:00", "start", "passed"),
+                                         ("2027-02-15T10:00", "2027-02-15T11:00", "start", "30 days"),
+                                         ("", "2026-12-15T11:00", "start", "date and a time")):
+            before = self.commits()
+            r = self.submit(self.alice, start, end)
+            self.assertEqual(r.status_code, 422, (start, end))
+            self.assertIn(words, self.errors(r.text), (start, end))
+            self.assertEqual(self.commits(), before)
+        self.assertEqual(self.listed(), [])
+
+    def test_a_note_is_escaped_and_cannot_be_long(self):
+        self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", "<b>bold</b> & more")
+        page = self.page(query="?week=2026-12-15")
+        self.assertNotIn("<b>bold</b>", page)
+        self.assertIn("&lt;b&gt;bold&lt;/b&gt; &amp; more", page)
+        r = self.submit(self.alice, "2026-12-15T12:00", "2026-12-15T13:00", "x" * 201)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("200 characters", self.errors(r.text))
+
+    def test_it_needs_a_sign_in_and_the_form_token(self):
+        anon = self.client().post(f"/r/{self.kit}/book", data={"start": "2026-12-15T10:00", "end": "2026-12-15T11:00"})
+        self.assertEqual(anon.status_code, 303)
+        self.assertIn("/login", anon.headers["location"])
+        r = self.post(self.alice, f"/r/{self.kit}/book", {"start": "2026-12-15T10:00", "end": "2026-12-15T11:00"}, token=False)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.listed(), [])
+
+    def test_a_record_that_cannot_be_booked_or_seen_answers_404_and_writes_nothing(self):
+        strain = self.create("alice", "strain", name="s")
+        self.assertEqual(self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", rid=strain).status_code, 404)
+        self.assertEqual(self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", rid="KT-99").status_code, 404)
+        self.store.set_archived(self.kit, self.users.get("root"), True)
+        self.assertEqual(self.submit(self.bob, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 404)
+        self.assertFalse(self.store.git("ls-files", "bookings").strip())
+
+    def test_with_who_admin_people_see_the_week_but_no_form_and_cannot_post(self):
+        self.store.save_schema("kit", dict(KIT, bookable=dict(KIT["bookable"], who="admin")), self.users.get("root"))
+        page = self.page(self.bob)
+        self.assertEqual(tags(page, "form", action=f"/r/{self.kit}/book"), [])
+        self.assertIn("Only administrators can book this kit", page)
+        self.assertEqual(self.submit(self.bob, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 403)
+        self.assertEqual(self.submit(self.admin, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 303)
+        self.assertTrue(tags(self.page(self.admin), "form", action=f"/r/{self.kit}/book"))
+
+    def test_an_archived_record_shows_why_there_is_no_form(self):
+        mine = self.create("alice", "kit", name="Alice's kit")
+        self.store.set_archived(mine, self.users.get("alice"), True)
+        page = self.page(rid=mine)
+        self.assertEqual(tags(page, "form", action=f"/r/{mine}/book"), [])
+        self.assertIn("archived", page)
+        r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", rid=mine)
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.listed(rid=mine), [])
+
+    def test_only_administrators_block_a_time_and_a_forged_box_does_not_help(self):
+        self.assertEqual(tags(self.page(self.bob), "input", name="block"), [])
+        self.assertEqual(len(tags(self.page(self.admin), "input", name="block")), 1)
+        self.assertEqual(self.submit(self.bob, "2026-12-17T13:00", "2026-12-17T17:00", "maintenance", block="on").status_code, 403)
+        self.assertEqual(self.listed(), [])
+        self.assertEqual(self.submit(self.admin, "2026-12-17T13:00", "2026-12-17T17:00", "maintenance", block="on").status_code, 303)
+        [b] = self.listed()
+        self.assertTrue(b["block"])
+        self.assertEqual(self.submit(self.bob, "2026-12-17T14:00", "2026-12-17T15:00").status_code, 409)
+        self.assertIn("blocked", self.submit(self.bob, "2026-12-17T14:00", "2026-12-17T15:00").text)
+
+    def test_during_read_only_maintenance_people_cannot_book_but_administrators_can(self):
+        self.store.read_only = lambda: {"message": "upgrade"}
+        page = self.page(self.bob)
+        self.assertEqual(tags(page, "form", action=f"/r/{self.kit}/book"), [])
+        r = self.submit(self.bob, "2026-12-15T10:00", "2026-12-15T11:00")
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(self.listed(), [])
+        self.assertEqual(self.submit(self.admin, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 303)
+
+
+class Cancelling(Form):
+    def setUp(self):
+        super().setUp()
+        self.mine = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="mine")
+        self.his = self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00", note="his")
+
+    def buttons(self, page):
+        return [t["action"] for t in tags(page, "form", class_="cancel")]
+
+    def cancel(self, c, booking, **extra):
+        return self.post(c, f"/r/{self.kit}/book/{booking['id']}/cancel", extra)
+
+    def test_a_person_sees_a_cancel_button_on_their_own_bookings_an_administrator_on_all(self):
+        mine, his = f"/r/{self.kit}/book/{self.mine['id']}/cancel", f"/r/{self.kit}/book/{self.his['id']}/cancel"
+        self.assertEqual(self.buttons(self.page(self.alice)), [mine])
+        self.assertEqual(self.buttons(self.page(self.bob)), [his])
+        self.assertEqual(sorted(self.buttons(self.page(self.admin))), sorted([mine, his]))
+
+    def test_cancelling_marks_the_booking_in_its_file_and_frees_the_time(self):
+        before = self.commits()
+        r = self.cancel(self.alice, self.mine)
+        self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{self.kit}/book"))
+        self.assertEqual(self.commits(), before + 1)
+        self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), f"{self.kit}: cancel booking by {self.users.get('alice')['uid']}")
+        stored = bookings.list_bookings(self.store, self.root, self.kit, "2026-12-01T00:00", "2027-02-01T00:00", include_cancelled=True)
+        self.assertEqual([(b["note"], bool(b["cancelled_at"])) for b in stored], [("mine", True), ("his", False)])
+        page = self.alice.get(r.headers["location"]).text
+        self.assertIn("Cancelled", page)
+        self.assertEqual(len(self.cells(page)), 1)                                           # only Bob's is left
+        self.assertEqual(self.post(self.bob, f"/r/{self.kit}/book", {"start": "2026-12-15T10:00", "end": "2026-12-15T11:00"}).status_code, 303)
+
+    def test_the_week_and_the_view_stay_after_cancelling(self):
+        r = self.cancel(self.alice, self.mine, week="2026-12-15", full="1")
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?week=2026-12-14&full=1")
+
+    def test_someone_else_cannot_but_an_administrator_can(self):
+        self.assertEqual(self.cancel(self.bob, self.mine).status_code, 403)
+        self.assertEqual(len(self.cells(self.page())), 2)
+        self.assertEqual(self.cancel(self.admin, self.mine).status_code, 303)
+        self.assertEqual(len(self.cells(self.page())), 1)
+
+    def test_a_booking_that_has_ended_stays_and_is_not_cancelled(self):
+        ended = self.book("alice", "2026-12-14T09:00", "2026-12-14T09:30")                  # it is 09:07: running; make it end first
+        with mock.patch.object(bookings, "lab_now", return_value=dt.datetime(2026, 12, 14, 9, 30)):
+            self.assertEqual(self.buttons(self.page(self.alice)), [f"/r/{self.kit}/book/{self.mine['id']}/cancel"])
+            r = self.cancel(self.alice, ended)
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("ended", self.alice.get(r.headers["location"]).text)
+        self.assertIsNone(next(b for b in self.listed_all() if b["id"] == ended["id"])["cancelled_at"])
+
+    def listed_all(self):
+        return bookings.list_bookings(self.store, self.root, self.kit, "2026-12-01T00:00", "2027-02-01T00:00", include_cancelled=True)
+
+    def test_a_booking_cannot_be_cancelled_twice_or_unknown_or_without_a_token(self):
+        self.cancel(self.alice, self.mine)
+        r = self.cancel(self.alice, self.mine)
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("already cancelled", self.alice.get(r.headers["location"]).text)
+        self.assertEqual(self.post(self.alice, f"/r/{self.kit}/book/deadbeef/cancel").status_code, 404)
+        r = self.post(self.bob, f"/r/{self.kit}/book/{self.his['id']}/cancel", token=False)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.client().post(f"/r/{self.kit}/book/{self.his['id']}/cancel").status_code, 303)
+        self.assertEqual(len([b for b in self.listed_all() if not b["cancelled_at"]]), 1)
+
+    def test_a_record_somebody_may_not_see_has_no_cancel_to_try(self):
+        self.store.set_archived(self.kit, self.users.get("root"), True)
+        self.assertEqual(self.cancel(self.bob, self.his).status_code, 404)
+        self.assertEqual(self.cancel(self.alice, self.mine).status_code, 404)
+
+    def test_during_read_only_maintenance_only_administrators_cancel(self):
+        self.store.read_only = lambda: {"message": "upgrade"}
+        self.assertEqual(self.buttons(self.page(self.alice)), [])
+        self.assertEqual(self.cancel(self.alice, self.mine).status_code, 503)
+        self.assertEqual(self.cancel(self.admin, self.mine).status_code, 303)
+
+
+class Start(Base):
+    def test_a_time_zone_that_does_not_exist_stops_the_app_with_a_sentence(self):
+        from shelfblazer.errors import StoreError
+        from shelfblazer_app.web import create_app
+        with mock.patch.dict("os.environ", {"SHELFBLAZER_TZ": "Nowhere/Land"}):
+            with self.assertRaises(StoreError) as cm:
+                create_app(self.repo, self.inst, mcp=False)
+        self.assertIn("SHELFBLAZER_TZ", str(cm.exception))
+
+    def test_the_run_command_says_it_in_one_line(self):
+        import argparse
+        from shelfblazer_app import cli
+        with mock.patch.dict("os.environ", {"SHELFBLAZER_TZ": "Nowhere/Land"}), mock.patch("uvicorn.run") as serve:      # never a real server
+            with self.assertRaises(SystemExit) as cm:
+                cli.cmd_run(argparse.Namespace(data=self.repo, instance=self.inst, https=False, host="127.0.0.1", port=0, forwarded_allow_ips=None))
+        self.assertIn("SHELFBLAZER_TZ", str(cm.exception))
+        serve.assert_not_called()

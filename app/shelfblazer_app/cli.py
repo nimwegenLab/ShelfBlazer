@@ -330,7 +330,12 @@ def cmd_run(a):
     import uvicorn
     from .web import create_app
     extra = {"forwarded_allow_ips": a.forwarded_allow_ips} if a.forwarded_allow_ips else {}
-    uvicorn.run(create_app(a.data, a.instance, https_only=a.https), host=a.host, port=a.port, log_level="info", proxy_headers=True, **extra)
+    from shelfblazer.errors import StoreError
+    try:
+        app = create_app(a.data, a.instance, https_only=a.https)
+    except StoreError as e:                                   # a setting that is wrong (a time zone that does not exist): one line, no traceback
+        sys.exit(str(e))
+    uvicorn.run(app, host=a.host, port=a.port, log_level="info", proxy_headers=True, **extra)
 
 
 def resolve_paths(a):

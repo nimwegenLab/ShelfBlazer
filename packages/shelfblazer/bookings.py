@@ -78,7 +78,7 @@ def fmt(t):
     return t.strftime(TIME_FORMAT)
 
 
-def _plural(n, word):
+def plural(n, word):
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
@@ -213,9 +213,9 @@ def book(store, actor, rid, start, end, note="", block=False, now=None):
             errors["end"] = "the end must be after the start"
         if first and last and last > first and not block:
             if last - first > dt.timedelta(hours=rules["max_hours"]):
-                errors["end"] = f"a booking can last {_plural(rules['max_hours'], 'hour')} at most"
+                errors["end"] = f"a booking can last {plural(rules['max_hours'], 'hour')} at most"
         if first and not block and "start" not in errors and first.date() > now.date() + dt.timedelta(days=rules["days_ahead"]):
-            errors["start"] = f"you can book {_plural(rules['days_ahead'], 'day')} ahead at most"
+            errors["start"] = f"you can book {plural(rules['days_ahead'], 'day')} ahead at most"
         if errors:
             raise ValidationError(errors)
         files = [(month, path, _read(path)) for month, path in _files(store, rid)]

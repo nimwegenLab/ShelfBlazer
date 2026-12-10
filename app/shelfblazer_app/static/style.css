@@ -383,6 +383,7 @@ table.cal td.bk.mine{font-weight:600}
 table.cal td.bk.block{background:var(--hover);color:var(--fg);border-left:3px dashed var(--line-strong)}
 table.cal td.bk .who{font-weight:600}table.cal td.bk .note{font-weight:400}table.cal td.bk .more{font-weight:400;opacity:.8}
 table.bklist{max-width:46rem}table.bklist td:first-child{white-space:nowrap}
+form.bookform{max-width:30rem}form.bookform input[type=datetime-local]{max-width:15rem}
 @media print{.calnav{display:none}}
 .phoneonly{display:none}
 @media (hover:none) and (pointer:coarse){.aihint{display:none}.phoneonly{display:block}}
