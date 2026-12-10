@@ -194,6 +194,11 @@ class Store:
                 msg = f"type '{slug}': unknown icon {sch['icon']!r} ignored (use one of: {', '.join(TYPE_ICONS)})"
                 self.schema_warnings.append(msg)
                 log.warning(msg)
+            if "bookable" in sch:
+                for problem in schema_edit.bookable_problems(sch["bookable"]):
+                    msg = f"type '{slug}': {problem} (the default is used)"
+                    self.schema_warnings.append(msg)
+                    log.warning(msg)
             if "color" in sch and sch["color"] not in TYPE_COLORS:
                 msg = f"type '{slug}': unknown color {sch['color']!r} ignored (use one of: {', '.join(TYPE_COLORS)})"
                 self.schema_warnings.append(msg)
