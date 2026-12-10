@@ -1,5 +1,5 @@
 """Booking pages (design section 21): the week of a record that can be booked (``GET /r/<ID>/book``), booking it and cancelling
-(``POST /r/<ID>/book`` and ``POST /r/<ID>/book/<booking>/cancel``).
+(``POST /r/<ID>/book`` and ``POST /r/<ID>/book/<booking>/cancel``). ``?day=`` shows one day instead of the week, for a phone.
 
 The week is an HTML table: one row for every 15 minutes, one column for every day, and a booking is a cell with a ``rowspan``. That needs
 no script and no positioning. The working hours (07:00 to 20:00) show by default, the whole day on request; a booking is cut at the edges of
@@ -119,19 +119,23 @@ def register(app, c):
         query = [f"week={week}"] if week else []
         return f"/r/{rid}/book" + (("?" + "&".join(query + (["full=1"] if full else []))) if query or full else "")
 
+    def day_url(rid, day, full=False):
+        return f"/r/{rid}/book?day={day}" + ("&full=1" if full else "")
+
     def monday_text(text):
         """The Monday of the week a date is in, as text, or None when it is not a date (an address never repeats what it was given)."""
         day = parse_day(text, None)
         return monday_of(day).isoformat() if day else None
 
-    def week_page(request, user, rid, week="", full=False, status=200, form=None, errors=None, message=None):
-        """The week of the record ``rid``: ``week`` is any day of it (today when it is not a date). ``form`` and ``errors`` come back
-        after a booking that was refused; ``message`` is a sentence for the top of the page."""
+    def week_page(request, user, rid, week="", full=False, status=200, form=None, errors=None, message=None, day=""):
+        """The week of the record ``rid``: ``week`` is any day of it (today when it is not a date); with ``day`` (a date) that one day.
+        ``form`` and ``errors`` come back after a booking that was refused; ``message`` is a sentence for the top of the page."""
         now = bookings.lab_now()
-        monday = monday_of(parse_day(week, now.date()))
-        days = [monday + dt.timedelta(days=i) for i in range(7)]
+        one = parse_day(day, None) if day else None
+        monday = monday_of(one or parse_day(week, now.date()))
+        days = [one] if one else [monday + dt.timedelta(days=i) for i in range(7)]
         hours = WHOLE_DAY if full else WORKDAY
-        found = bookings.list_bookings(store, user, rid, dt.datetime.combine(monday, dt.time()), dt.datetime.combine(monday + dt.timedelta(days=7), dt.time()))
+        found = bookings.list_bookings(store, user, rid, dt.datetime.combine(days[0], dt.time()), dt.datetime.combine(days[-1] + dt.timedelta(days=1), dt.time()))
         rec = store.records[rid]
         schema = store.schemas[rec["type"]]
         rows = build_grid(days, found, hours, bookings.current_step(now), c.display, user["uid"])
@@ -145,10 +149,15 @@ def register(app, c):
                  for b in found]
         errors = errors or {}
         return c.render(request, "booking.html", status=status, rec=rec, schema=schema, rows=rows, items=items, full=full,
-                        days=[dict(label=f"{d:%a} {d.day}", today=d == now.date()) for d in days], monday=monday.isoformat(),
-                        week_label=f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
-                        prev_url=week_url(rid, monday - dt.timedelta(days=7), full), next_url=week_url(rid, monday + dt.timedelta(days=7), full),
-                        today_url=week_url(rid, None, full), toggle_url=week_url(rid, monday if week else None, not full),
+                        days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
+                        monday=monday.isoformat(), single=bool(one), day=one.isoformat() if one else "",
+                        week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
+                        prev_url=day_url(rid, one - dt.timedelta(days=1), full) if one else week_url(rid, monday - dt.timedelta(days=7), full),
+                        next_url=day_url(rid, one + dt.timedelta(days=1), full) if one else week_url(rid, monday + dt.timedelta(days=7), full),
+                        today_url=day_url(rid, now.date(), full) if one else week_url(rid, None, full),
+                        toggle_url=day_url(rid, one, not full) if one else week_url(rid, monday if week else None, not full),
+                        week_view_url=week_url(rid, one.isoformat(), full) if one else "",
+                        one_day_url=day_url(rid, now.date() if now.date() in days else monday, full),
                         outside=0 if full else outside_hours(days, found, hours), working=f"{WORKDAY[0]:02d}:00 to {WORKDAY[1]:02d}:00",
                         can_book=can_book, can_block=can_block, why_not=why_not, form=form or dict(start=start, end=end, note="", block=False),
                         errors={k: v for k, v in errors.items() if k in ("start", "end", "note")},
@@ -157,12 +166,12 @@ def register(app, c):
                               f" Times are in steps of {bookings.STEP} minutes.")
 
     @app.get("/r/{rid}/book", response_class=HTMLResponse)
-    async def book_page(request: Request, rid: str, week: str = "", full: str = ""):
+    async def book_page(request: Request, rid: str, week: str = "", full: str = "", day: str = ""):
         user = c.need_user(request)
         key = store.resolve(rid, user["uid"])                          # a former prefix of the type opens the record under its new ID
         if key != rid:
             return RedirectResponse(f"/r/{key}/book" + (f"?{request.url.query}" if request.url.query else ""), 302)
-        return week_page(request, user, rid, week, full == "1")
+        return week_page(request, user, rid, week, full == "1", day=day)
 
     async def read_form(request):
         form = await request.form()
@@ -177,16 +186,18 @@ def register(app, c):
         full = form.get("full") == "1"
         typed = dict(start=str(form.get("start", "")).strip(), end=str(form.get("end", "")).strip(), note=str(form.get("note", "")), block=form.get("block") == "on")
         week = typed["start"][:10]
+        shown = parse_day(str(form.get("day", "")), None)                    # the form came from the one-day view: stay in it
+        again = (parse_day(week, shown) or shown).isoformat() if shown else ""
         try:
             made = bookings.book(store, user, key, typed["start"], typed["end"], note=typed["note"], block=typed["block"])
         except ValidationError as e:
-            return week_page(request, user, key, week, full, 422, typed, e.errors)
+            return week_page(request, user, key, week, full, 422, typed, e.errors, day=again)
         except Conflict as e:
-            return week_page(request, user, key, week, full, 409, typed, {"conflict": str(e)})
+            return week_page(request, user, key, week, full, 409, typed, {"conflict": str(e)}, day=again)
         except ReadOnly as e:
-            return week_page(request, user, key, week, full, 503, typed, message=str(e))
+            return week_page(request, user, key, week, full, 503, typed, message=str(e), day=again)
         c.flash(request, f"Booked {key}: {when(made)}." if not made["block"] else f"Blocked {key}: {when(made)}.")
-        return RedirectResponse(week_url(key, monday_text(made["start"][:10]), full), 303)
+        return RedirectResponse(day_url(key, made["start"][:10], full) if shown else week_url(key, monday_text(made["start"][:10]), full), 303)
 
     @app.post("/r/{rid}/book/{booking_id}/cancel")
     async def cancel_submit(request: Request, rid: str, booking_id: str):
@@ -194,13 +205,14 @@ def register(app, c):
         key = store.resolve(rid, user["uid"])
         form = await read_form(request)
         week, full = monday_text(str(form.get("week", ""))), form.get("full") == "1"
-        back = "/me/bookings" if form.get("from") == "me" else week_url(key, week, full)           # nothing else is followed
+        shown = parse_day(str(form.get("day", "")), None)
+        back = "/me/bookings" if form.get("from") == "me" else day_url(key, shown, full) if shown else week_url(key, week, full)       # nothing else is followed
         try:
             done = bookings.cancel(store, user, key, booking_id)
         except Conflict as e:                                      # already cancelled, or over: say so on the week
             c.flash(request, f"Not cancelled: {e}.".replace("..", "."), "err")
         except ReadOnly as e:
-            return week_page(request, user, key, week or "", full, 503, message=str(e))
+            return week_page(request, user, key, week or "", full, 503, message=str(e), day=shown.isoformat() if shown else "")
         else:
             c.flash(request, f"Cancelled: {when(done)}.")
         return RedirectResponse(back, 303)

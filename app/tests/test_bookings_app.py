@@ -708,3 +708,99 @@ class HelpText(Week):
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.alice.get("/help").text))
         for words in ("15 minutes", "Back to back", "Cancel", "My bookings", "blocks a time", "clocks change"):
             self.assertIn(words, text)
+
+
+class DayView(Form):
+    def day(self, text="2026-12-16", c=None, extra=""):
+        return self.page(c, query=f"?day={text}{extra}")
+
+    def test_one_day_is_one_column_for_a_phone(self):
+        days, rows, _ = calendar(self.day())
+        self.assertEqual([d["_text"].strip() for d in days], ["Wed 16"])
+        self.assertEqual(len(rows), 52)
+        page = self.day()
+        self.assertIn("Wed 16 Dec 2026", page)
+        self.assertNotIn("week of", page)
+        self.assertIn("Bookings on this day", page)
+
+    def test_only_that_days_bookings_show(self):
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00", note="tuesday")
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00", note="wednesday")
+        page = self.day()
+        self.assertEqual(len(self.cells(page)), 1)
+        self.assertIn("wednesday", page)
+        self.assertNotIn("tuesday", page)
+        self.assertEqual(len(tags(page, "tr", class_="item")), 1)
+        self.assertIn("No bookings on this day", self.day("2026-12-17"))
+
+    def test_a_booking_over_midnight_is_cut_at_the_day_and_says_it_goes_on(self):
+        self.book("bob", "2026-12-15T22:00", "2026-12-16T02:00")
+        [cell] = self.cells(self.day("2026-12-16", extra="&full=1"))
+        self.assertEqual((self.at(cell, True), cell["span"]), ((0, 0), 8))
+        self.assertIn("from Tue 15 Dec 22:00", cell["_text"])
+        self.assertEqual(len(tags(self.day("2026-12-16"), "tr", class_="item")), 1)                      # and it is in this day's list
+
+    def test_the_links_go_to_the_day_before_today_the_day_after_and_back_to_the_week(self):
+        page = self.day(extra="&full=1")
+        self.assertTrue(tags(page, "a", class_="prev", href=f"/r/{self.kit}/book?day=2026-12-15&full=1"))
+        self.assertTrue(tags(page, "a", class_="next", href=f"/r/{self.kit}/book?day=2026-12-17&full=1"))
+        self.assertTrue(tags(page, "a", class_="today", href=f"/r/{self.kit}/book?day=2026-12-14&full=1"))
+        self.assertTrue(tags(page, "a", class_="weekview", href=f"/r/{self.kit}/book?week=2026-12-16&full=1"))
+        self.assertTrue(tags(self.day(), "a", class_="calview", href=f"/r/{self.kit}/book?day=2026-12-16&full=1"))        # whole day, same day
+
+    def test_the_week_has_a_link_to_every_day_and_one_to_the_day_view(self):
+        page = self.page()
+        self.assertEqual([t["href"] for t in tags(page, "a", class_="dayview")], [f"/r/{self.kit}/book?day=2026-12-{d}" for d in range(14, 21)])
+        self.assertEqual([t["href"] for t in tags(self.page(query="?week=2026-12-21&full=1"), "a", class_="dayview")][:1], [f"/r/{self.kit}/book?day=2026-12-21&full=1"])
+        self.assertTrue(tags(page, "a", class_="oneday", href=f"/r/{self.kit}/book?day=2026-12-14"))                     # today, since it is in this week
+        self.assertTrue(tags(self.page(query="?week=2026-12-21"), "a", class_="oneday", href=f"/r/{self.kit}/book?day=2026-12-21"))
+
+    def test_what_is_not_a_date_shows_the_week(self):
+        for bad in ("garbage", "", "9999-12-31", "2026-02-30"):
+            self.assertIn("week of 14 Dec 2026", self.page(query=f"?day={bad}"), bad)
+
+    def test_booking_and_cancelling_from_the_day_view_stay_in_it(self):
+        page = self.day()
+        self.assertEqual([t["value"] for t in tags(page, "input", name="day")], ["2026-12-16"])
+        self.assertEqual(tags(self.page(), "input", name="day"), [])                                                     # the week has none
+        r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", day="2026-12-16")
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15")
+        [b] = self.listed()
+        page = self.day("2026-12-15")
+        self.assertEqual([t["value"] for t in tags(page, "input", name="day") if t.get("type") == "hidden"].count("2026-12-15"), 2)       # the form and the cancel button
+        r = self.post(self.alice, f"/r/{self.kit}/book/{b['id']}/cancel", {"day": "2026-12-15", "full": "1"})
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15&full=1")
+
+    def test_a_refused_booking_comes_back_to_the_day_view(self):
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00")
+        r = self.submit(self.alice, "2026-12-15T10:30", "2026-12-15T11:30", day="2026-12-14")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Tue 15 Dec 2026", r.text)
+        self.assertEqual(len(calendar(r.text)[0]), 1)
+
+    def test_the_day_view_never_trusts_the_address(self):
+        r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", day="javascript:alert(1)")
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?week=2026-12-14")
+
+
+class Script(Week):
+    def test_the_page_loads_the_script_from_a_file_and_has_none_inline(self):
+        page = self.page()
+        self.assertEqual([t.get("defer") is not None for t in tags(page, "script", src="/static/bookings.js")], [True])
+        self.assertEqual(re.findall(r"<script(?![^>]*\ssrc=)[^>]*>", page), [])
+        r = self.alice.get("/static/bookings.js")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("javascript", r.headers["content-type"])
+
+    def test_the_script_fills_in_the_form_from_the_cells_the_server_marks(self):
+        js = self.alice.get("/static/bookings.js").text
+        for needle in ("td.free", "data-slot", "input[name=start]", "input[name=end]", "mousedown", "mouseup", "Escape"):
+            self.assertIn(needle, js)
+        self.assertNotRegex(js, r"\beval\(|innerHTML|document\.write")
+
+    def test_without_the_script_the_form_is_all_there_is_to_do(self):
+        page = self.page()
+        [start] = tags(page, "input", name="start")
+        self.assertIn("required", start)                                                                                  # a plain form, no script needed
+        free = [c for c in calendar(page)[2] if "free" in c["class"].split() and "past" not in c["class"].split()]
+        self.assertTrue(free and all(c["data-slot"] for c in free))
