@@ -207,10 +207,77 @@ def cancellable(actor, booking, now=None):
     return perms.can_cancel(actor, booking) and not booking.get("cancelled_at") and span(booking)[1] > (now or lab_now())
 
 
+def find(store, actor, rid, booking_id):
+    """One booking of a record this person sees (NotFound for a record they do not see, or no such booking)."""
+    _target(store, actor, rid)
+    for _, path in _files(store, rid):
+        for b in _read(path):
+            if b["id"] == booking_id:
+                return b
+    raise NotFound(booking_id)
+
+
+def changeable(actor, rec, schema, booking, now=None):
+    """Whether this person may change this booking now: the person who made it or an administrator (a block: administrators), while it
+    has not ended or been cancelled, and while the record takes bookings from them."""
+    if not cancellable(actor, booking, now):
+        return False
+    return perms.can_block(actor, rec, schema) if booking.get("block") else perms.can_book(actor, rec, schema)
+
+
 # ---------------------------------------------------------------------------------------------- writing
 def _when(b):
     first, last = span(b)
     return f"{first:%d %b %H:%M} to {last:%H:%M}" if first.date() == last.date() else f"{first:%d %b %H:%M} to {last:%d %b %H:%M}"
+
+
+def _vet(store, actor, rules, start, end, note, block, now, files, old=None, skip=None):
+    """The checks a booking passes whether it is new or changed. Returns (start, end, note) as datetimes and text, or raises
+    ValidationError (the times and the note) or Conflict (the time is taken). ``old`` is the (start, end) of a booking that is being
+    changed and ``skip`` its ID: its own time is free for it, it does not count in its own run, and one that has begun keeps its start.
+    Limits on the length and on how far ahead are not asked again when the times stay as they were."""
+    errors, times = {}, {}
+    for field, value in (("start", start), ("end", end)):
+        try:
+            times[field] = _time(value, field)
+        except ValidationError as e:
+            errors.update(e.errors)
+    first, last = times.get("start"), times.get("end")
+    note = " ".join(str(note or "").split())
+    if len(note) > NOTE_MAX:
+        errors["note"] = f"the note can be {NOTE_MAX} characters at most"
+    if old and old[0] <= now:                                                       # it has begun: the start stays, the end is not in the past
+        if first and first != old[0]:
+            errors["start"] = "this booking has begun: its start cannot change"
+        if last and last <= current_step(now):
+            errors["end"] = "that time has passed"
+    elif first and first < current_step(now):
+        errors["start"] = "that time has passed"
+    if first and last and last <= first:
+        errors["end"] = "the end must be after the start"
+    same = old is not None and (first, last) == old
+    if first and last and last > first and not block and not same:
+        if last - first > dt.timedelta(hours=rules["max_hours"]):
+            errors["end"] = f"a booking can last {plural(rules['max_hours'], 'hour')} at most"
+        elif "end" not in errors:                                                    # bookings that touch one's own are one run
+            own = [span(b) for _, _, items in files for b in items
+                   if b["by"] == actor["uid"] and b["id"] != skip and not b["block"] and not b["cancelled_at"]]
+            run_first, run_last = run_of(own, first, last)
+            if run_last - run_first > dt.timedelta(hours=rules["max_hours"]):
+                errors["end"] = (f"with your bookings right next to it this would be {length_words(run_last - run_first)} in a row; "
+                                 f"the longest is {plural(rules['max_hours'], 'hour')}")
+    if first and not block and not same and "start" not in errors and first.date() > now.date() + dt.timedelta(days=rules["days_ahead"]):
+        errors["start"] = f"you can book {plural(rules['days_ahead'], 'day')} ahead at most"
+    if errors:
+        raise ValidationError(errors)
+    for month, _, items in files:
+        for b in items:
+            if month <= fmt(last)[:7] and not b["cancelled_at"] and b["id"] != skip:
+                old_first, old_last = span(b)
+                if first < old_last and old_first < last:                            # the one rule of overlap
+                    what = f"blocked ({b['note']})" if b["block"] and b["note"] else "blocked" if b["block"] else f"booked by {store.person_name(b['by'])}"
+                    raise Conflict(f"That time is already {what}: {_when(b)}.")
+    return first, last, note
 
 
 def book(store, actor, rid, start, end, note="", block=False, now=None):
@@ -231,41 +298,8 @@ def book(store, actor, rid, start, end, note="", block=False, now=None):
             raise Forbidden("only administrators can block a time")
         if not block and not perms.can_book(actor, rec, schema):
             raise Forbidden("only administrators can book this")
-        errors, times = {}, {}
-        for field, value in (("start", start), ("end", end)):
-            try:
-                times[field] = _time(value, field)
-            except ValidationError as e:
-                errors.update(e.errors)
-        first, last = times.get("start"), times.get("end")
-        note = " ".join(str(note or "").split())
-        if len(note) > NOTE_MAX:
-            errors["note"] = f"the note can be {NOTE_MAX} characters at most"
-        if first and first < current_step(now):
-            errors["start"] = "that time has passed"
-        if first and last and last <= first:
-            errors["end"] = "the end must be after the start"
-        if first and last and last > first and not block:
-            if last - first > dt.timedelta(hours=rules["max_hours"]):
-                errors["end"] = f"a booking can last {plural(rules['max_hours'], 'hour')} at most"
         files = [(month, path, _read(path)) for month, path in _files(store, rid)]
-        if first and last and last > first and not block and "end" not in errors:             # bookings that touch one's own are one run
-            own = [span(b) for _, _, items in files for b in items if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"]]
-            run_first, run_last = run_of(own, first, last)
-            if run_last - run_first > dt.timedelta(hours=rules["max_hours"]):
-                errors["end"] = (f"with your bookings right next to it this would be {length_words(run_last - run_first)} in a row; "
-                                 f"the longest is {plural(rules['max_hours'], 'hour')}")
-        if first and not block and "start" not in errors and first.date() > now.date() + dt.timedelta(days=rules["days_ahead"]):
-            errors["start"] = f"you can book {plural(rules['days_ahead'], 'day')} ahead at most"
-        if errors:
-            raise ValidationError(errors)
-        for month, _, items in files:
-            for b in items:
-                if month <= fmt(last)[:7] and not b["cancelled_at"]:
-                    old_first, old_last = span(b)
-                    if first < old_last and old_first < last:                    # the one rule of overlap
-                        what = f"blocked ({b['note']})" if b["block"] and b["note"] else "blocked" if b["block"] else f"booked by {store.person_name(b['by'])}"
-                        raise Conflict(f"That time is already {what}: {_when(b)}.")
+        first, last, note = _vet(store, actor, rules, start, end, note, block, now, files)
         taken = {b["id"] for _, _, items in files for b in items}
         bid = next(x for x in iter(lambda: secrets.token_hex(4), None) if x not in taken)
         path = os.path.join(_folder(store, rid), fmt(first)[:7] + ".json")
@@ -276,6 +310,53 @@ def book(store, actor, rid, start, end, note="", block=False, now=None):
         _write(path, items + [booking])
         store.commit([path], f"{rid}: book by {actor['uid']}", actor)
     return booking
+
+
+def change(store, actor, rid, booking_id, start, end, note="", now=None):
+    """Change a booking's times and note: the person who made it or an administrator (a block: administrators), while it has not ended
+    or been cancelled. The same checks as for a new booking; one that has begun keeps its start. It stays that person's booking and keeps
+    its ID. When nothing differs nothing is written. Returns the booking.
+
+    Raises NotFound (a record this person does not see, or no such booking), Forbidden, ValidationError, Conflict (the time is taken,
+    or the booking is cancelled or over) and ReadOnly (maintenance)."""
+    now = now or lab_now()
+    store._writable(actor)
+    with store._write_lock():
+        rec, schema = _target(store, actor, rid)
+        rules = perms.bookable_setting(schema)
+        files = [(month, path, _read(path)) for month, path in _files(store, rid)]
+        found = next(((path, items, b) for _, path, items in files for b in items if b["id"] == booking_id), None)
+        if found is None:
+            raise NotFound(booking_id)
+        path, items, old = found
+        block = bool(old["block"])
+        if rec.get("archived"):
+            raise ValidationError({"item": f"{rid} is archived: its bookings do not change"})
+        if not perms.can_cancel(actor, old):
+            raise Forbidden("only the person who booked, or an administrator, can change this booking")
+        if block and not perms.can_block(actor, rec, schema):
+            raise Forbidden("only administrators can change a block")
+        if not block and not perms.can_book(actor, rec, schema):
+            raise Forbidden("only administrators can book this")
+        if old["cancelled_at"]:
+            raise Conflict("this booking is cancelled")
+        old_span = span(old)
+        if old_span[1] <= now:
+            raise Conflict("this booking has ended: it stays in the record")
+        first, last, note = _vet(store, actor, rules, start, end, note, block, now, files, old=old_span, skip=booking_id)
+        if (first, last, note) == (*old_span, old["note"]):
+            return old
+        new = dict(old, start=fmt(first), end=fmt(last), note=note)
+        target = os.path.join(_folder(store, rid), fmt(first)[:7] + ".json")
+        if target == path:
+            _write(path, [new if b["id"] == booking_id else b for b in items])
+            paths = [path]
+        else:
+            _write(path, [b for b in items if b["id"] != booking_id])
+            _write(target, next((others for _, p, others in files if p == target), []) + [new])
+            paths = [path, target]
+        store.commit(paths, f"{rid}: change booking by {actor['uid']}", actor)
+    return new
 
 
 def cancel(store, actor, rid, booking_id, now=None):

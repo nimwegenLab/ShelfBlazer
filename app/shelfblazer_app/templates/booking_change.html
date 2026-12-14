@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Change booking of {{ rec.id }}{% endblock %}
+{% block mainattr %} data-hue="{{ type_hue(rec.type) }}"{% endblock %}
+{% block body %}<div class="hero rec"><div><a class="crumb" href="{{ back_url }}">‹ Calendar of {{ rec.id }}</a><h1>Change {{ 'block' if block else 'booking' }} <span class="idtag">{{ rec.id }}</span> {{ rec.name or '(no name)' }}</h1></div></div>
+{% if banner %}<div class="flash err">{{ banner }}</div>{% endif %}
+<p class="muted">{{ when }} · {{ 'blocked' if block else 'booked by ' ~ who }}</p>
+{% if begun %}<p class="callout">This booking has begun: its start cannot change. You can still change its end and its note.</p>{% endif %}
+<form method="post" action="/r/{{ rec.id }}/book/{{ booking.id }}" class="edit bookform"><input type="hidden" name="csrf_token" value="{{ csrf }}">{% if back.week %}<input type="hidden" name="week" value="{{ back.week }}">{% endif %}{% if back.full %}<input type="hidden" name="full" value="1">{% endif %}{% if back.day %}<input type="hidden" name="day" value="{{ back.day.isoformat() }}">{% endif %}{% if back.me %}<input type="hidden" name="from" value="me">{% endif %}
+<label>From{% if errors.start %} <span class="err">{{ errors.start }}</span>{% endif %}<input type="datetime-local" name="start" step="900" value="{{ form.start }}" required{% if begun %} readonly{% endif %}></label>
+<label>To{% if errors.end %} <span class="err">{{ errors.end }}</span>{% endif %}<input type="datetime-local" name="end" step="900" value="{{ form.end }}" required></label>
+<label>Note (optional){% if errors.note %} <span class="err">{{ errors.note }}</span>{% endif %}<input name="note" maxlength="200" value="{{ form.note }}"></label>
+<p class="muted small">{{ rules }} <a class="helplink" href="/help#booking">Help</a></p>
+<div class="actions"><button class="primary">Save</button> <a class="btn" href="{{ back_url }}">Back</a></div></form>
+<h2>Cancel this {{ 'block' if block else 'booking' }}</h2>
+<form method="post" action="/r/{{ rec.id }}/book/{{ booking.id }}/cancel" class="inline cancel" data-confirm="Cancel this {{ 'block' if block else 'booking' }}?"><input type="hidden" name="csrf_token" value="{{ csrf }}">{% if back.week %}<input type="hidden" name="week" value="{{ back.week }}">{% endif %}{% if back.full %}<input type="hidden" name="full" value="1">{% endif %}{% if back.day %}<input type="hidden" name="day" value="{{ back.day.isoformat() }}">{% endif %}{% if back.me %}<input type="hidden" name="from" value="me">{% endif %}<button class="danger">Cancel this {{ 'block' if block else 'booking' }}</button></form>
+{% endblock %}

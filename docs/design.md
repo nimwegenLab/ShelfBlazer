@@ -653,6 +653,8 @@ Resources: `conventions://<type>` (the `guidance` of the type's rules file, `con
 | Overlap | Refused. Back to back (10:00 to 11:00, then 11:00 to 12:00) is fine: `new_start < old_end and old_start < new_end`, for bookings that are not cancelled. |
 | Past | A booking cannot start before the current 15-minute step. |
 | Cancel | The person who booked, or an administrator, while the booking has not ended. A cancelled booking stays in the file, marked as cancelled. |
+| Change | The same people, while the booking has not ended or been cancelled (a block: administrators). The start, end and note change under the same checks as a new booking, except that the booking's own time is free for it and it does not count in its own run. One that has begun keeps its start, and its end cannot move into the past. It keeps its ID and its person; if the start moves to another month the booking moves to that month's file. One git commit, `<ID>: change booking by <uid>`, under the person who made the change; when nothing differs nothing is written. The length and days-ahead limits are not asked again when the times stay as they were. |
+| Opening | In the list of a bookable type (lab collection) an item opens its calendar; its details are the other tab. Search, scan and ID links still open the details. |
 | Maintenance block | An administrator can block a time. The longest booking and days ahead do not apply to blocks; every other rule does. A block is not one of the administrator's own bookings. |
 | Names | Everyone who can see the record sees who booked it. |
 | Archived record | No new bookings, not even blocks. Its bookings are hidden from people who cannot see it. |

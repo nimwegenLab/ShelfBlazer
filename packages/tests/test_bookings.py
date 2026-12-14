@@ -388,6 +388,121 @@ class Cancel(Booking):
         self.assertFalse(bookings.cancellable(BOB, self.mine, NOW))
 
 
+class Change(Booking):
+    """A person changes their own booking: its times and its note, until it has ended (the same rules as a new booking)."""
+    def setUp(self):
+        super().setUp()
+        self.mine = self.book(ALICE, "2026-12-15T10:00", "2026-12-15T11:00", note="first")
+
+    def change(self, who, booking, start=None, end=None, note=None, now=NOW, rid=None):
+        return bookings.change(self.store, who, rid or self.rid, booking["id"], start or booking["start"], end or booking["end"],
+                               note=booking["note"] if note is None else note, now=now)
+
+    def test_the_times_and_the_note_change_in_place_and_it_is_one_commit_by_the_person(self):
+        before = self.commits()
+        b = self.change(ALICE, self.mine, "2026-12-15T14:00", "2026-12-15T16:30", "second")
+        self.assertEqual(self.commits(), before + 1)
+        self.assertEqual(self.head_message(), f"{self.rid}: change booking by alice")
+        self.assertEqual(self.store.git("log", "-1", "--format=%an").strip(), "alice")
+        self.assertEqual(self.store.git("status", "--porcelain").strip(), "")
+        self.assertEqual(self.stored(), [b])
+        self.assertEqual({k: b[k] for k in b if k not in ("start", "end", "note")}, {k: self.mine[k] for k in self.mine if k not in ("start", "end", "note")})
+        self.assertEqual((b["start"], b["end"], b["note"]), ("2026-12-15T14:00", "2026-12-15T16:30", "second"))
+
+    def test_nothing_changed_is_no_commit(self):
+        before = self.commits()
+        self.assertEqual(self.change(ALICE, self.mine), self.mine)
+        self.assertEqual(self.commits(), before)
+
+    def test_only_the_person_or_an_administrator_changes_it_and_it_stays_the_persons(self):
+        self.refused(Forbidden, self.change, BOB, self.mine, note="mine now")
+        b = self.change(ROOT, self.mine, "2026-12-15T12:00", "2026-12-15T13:00")
+        self.assertEqual((b["by"], self.stored()[0]["by"]), ("alice", "alice"))
+        self.assertEqual(self.store.git("log", "-1", "--format=%an").strip(), "root")
+
+    def test_a_cancelled_booking_and_one_that_has_ended_stay_as_they_are(self):
+        done = self.book(ALICE, "2026-12-16T10:00", "2026-12-16T11:00")
+        bookings.cancel(self.store, ALICE, self.rid, done["id"], now=NOW)
+        self.refused(Conflict, self.change, ALICE, done, "2026-12-16T12:00", "2026-12-16T13:00")
+        self.refused(Conflict, self.change, ALICE, self.mine, note="late", now=at("2026-12-15T11:00"))
+        self.assertEqual([b["note"] for b in self.stored()], ["first", ""])                              # nothing was written
+
+    def test_a_booking_moves_to_the_file_of_the_month_it_now_starts_in(self):
+        b = self.book(ALICE, "2026-12-30T10:00", "2026-12-30T11:00")
+        moved = self.change(ALICE, b, "2027-01-02T10:00", "2027-01-02T11:00")
+        self.assertEqual(self.stored("2027-01"), [moved])
+        self.assertEqual([x["id"] for x in self.stored("2026-12")], [self.mine["id"]])
+        self.assertEqual(self.store.git("status", "--porcelain").strip(), "")
+
+    def test_its_own_old_time_does_not_stand_in_its_way_but_other_bookings_do(self):
+        self.book(BOB, "2026-12-15T12:00", "2026-12-15T13:00")
+        self.change(ALICE, self.mine, "2026-12-15T10:30", "2026-12-15T11:30")                    # overlaps its old self
+        e = self.refused(Conflict, self.change, ALICE, self.mine, end="2026-12-15T12:30")
+        self.assertIn("Bob", str(e))
+        self.assertEqual(self.stored()[0]["end"], "2026-12-15T11:30")                                      # the refused one changed nothing
+
+    def test_the_rules_of_a_new_booking_hold(self):
+        for start, end, field in (("2026-12-15T10:10", "2026-12-15T11:00", "start"), ("2026-12-15T10:00", "2026-12-15T09:00", "end"),
+                                  ("2026-12-13T10:00", "2026-12-13T11:00", "start"), ("2026-12-15T10:00", "2026-12-16T10:15", "end"),
+                                  ("2027-02-15T10:00", "2027-02-15T11:00", "start")):
+            before = self.commits()
+            self.assertIn(field, self.refused(ValidationError, self.change, ALICE, self.mine, start, end).errors, (start, end))
+            self.assertEqual(self.commits(), before)
+        self.assertIn("note", self.refused(ValidationError, self.change, ALICE, self.mine, note="x" * 201).errors)
+
+    def test_a_change_counts_with_the_bookings_that_touch_it_but_not_with_its_old_self(self):
+        long = self.book(ALICE, "2026-12-20T00:00", "2026-12-20T20:00")                           # 20 hours
+        near = self.book(ALICE, "2026-12-20T21:00", "2026-12-20T22:00")
+        self.change(ALICE, near, "2026-12-20T20:00", "2026-12-20T22:00")                          # joins them: 22 hours
+        e = self.refused(ValidationError, self.change, ALICE, near, "2026-12-20T20:00", "2026-12-21T00:15")
+        self.assertIn("end", e.errors)
+        self.change(ALICE, long, "2026-12-20T00:00", "2026-12-20T20:00", note="own old time is not counted twice")
+
+    def test_a_booking_under_way_keeps_its_start_and_may_change_its_end_and_note(self):
+        began = self.book(ALICE, "2026-12-14T08:00", "2026-12-14T11:00", now=at("2026-12-14T07:00"))
+        self.assertIn("start", self.refused(ValidationError, self.change, ALICE, began, "2026-12-14T08:15", "2026-12-14T11:00").errors)
+        self.assertIn("end", self.refused(ValidationError, self.change, ALICE, began, end="2026-12-14T09:00").errors)             # the past
+        done_early = self.change(ALICE, began, end="2026-12-14T09:15", note="done early")
+        self.assertEqual((done_early["start"], done_early["end"]), ("2026-12-14T08:00", "2026-12-14T09:15"))
+        self.change(ALICE, done_early, end="2026-12-14T12:00")
+
+    def test_a_record_that_is_archived_takes_no_change(self):
+        self.store.set_archived(self.rid, ALICE, True)
+        self.refused(ValidationError, self.change, ALICE, self.mine, note="x")
+
+    def test_a_block_changes_by_administrators_only_and_keeps_its_freedom_of_length(self):
+        block = self.book(ROOT, "2026-12-22T08:00", "2026-12-22T12:00", note="service", block=True)
+        self.refused(Forbidden, self.change, ALICE, block, note="mine")
+        b = self.change(ROOT, block, "2026-12-22T08:00", "2027-01-30T08:00")
+        self.assertEqual(b["end"], "2027-01-30T08:00")
+        self.assertTrue(self.stored("2026-12")[-1]["block"])
+
+    def test_find_gives_the_booking_to_those_who_see_the_record(self):
+        self.assertEqual(bookings.find(self.store, BOB, self.rid, self.mine["id"]), self.mine)
+        self.refused(NotFound, bookings.find, self.store, BOB, self.rid, "deadbeef")
+        self.refused(NotFound, bookings.find, self.store, BOB, "KT-99", self.mine["id"])
+
+    def test_changeable_follows_the_rules_of_cancelling_and_of_booking(self):
+        rec, schema = self.store.records[self.rid], self.store.schemas["kit"]
+        block = self.book(ROOT, "2026-12-22T08:00", "2026-12-22T12:00", note="service", block=True)
+        can = lambda who, b, now=NOW: bookings.changeable(who, rec, schema, b, now)
+        self.assertEqual([can(ALICE, self.mine), can(BOB, self.mine), can(ROOT, self.mine)], [True, False, True])
+        self.assertEqual([can(ALICE, block), can(ROOT, block)], [False, True])
+        self.assertFalse(can(ALICE, self.mine, at("2026-12-15T11:00")))                          # it has ended
+        self.assertFalse(can(ALICE, dict(self.mine, cancelled_at="2026-12-14T09:00:00")))
+        admin_only = dict(schema, bookable=dict(schema["bookable"], who="admin"))
+        self.assertFalse(bookings.changeable(ALICE, rec, admin_only, self.mine, NOW))            # the type no longer takes bookings from her
+        self.assertTrue(bookings.changeable(ROOT, rec, admin_only, self.mine, NOW))
+
+    def test_what_a_person_does_not_see_cannot_be_changed(self):
+        self.refused(NotFound, self.change, ALICE, self.mine, note="x", rid="KT-99")
+        self.refused(NotFound, bookings.change, self.store, ALICE, self.rid, "deadbeef", "2026-12-15T10:00", "2026-12-15T11:00", now=NOW)
+
+    def test_read_only_maintenance_stops_everyone_but_administrators(self):
+        self.store.read_only = lambda: {"message": "upgrade"}
+        self.refused(ReadOnly, self.change, ALICE, self.mine, note="x")
+
+
 class Blocks(Booking):
     def test_an_administrator_blocks_a_time_with_a_note(self):
         b = self.book(ROOT, "2026-12-17T13:00", "2026-12-17T17:00", note="maintenance", block=True)

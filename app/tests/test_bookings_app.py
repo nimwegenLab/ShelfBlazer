@@ -839,3 +839,174 @@ class PhoneLayout(Week):
 
     def test_the_list_never_breaks_on_a_wide_screen(self):
         self.assertTrue(any("white-space:nowrap" in b for s, b in self.rules("table.bklist td:first-child") if not s.startswith("@")))
+
+
+class OpenOnTheCalendar(Week):
+    """In the list of a bookable type, choosing an item opens its calendar; the details are the other tab."""
+
+    def test_the_list_of_a_bookable_type_opens_the_calendar(self):
+        page = self.alice.get("/t/kit").text
+        self.assertEqual([r["data-href"] for r in tags(page, "tr", data_href=re.compile(r"^/r/"))], [f"/r/{self.kit}/book"])
+        self.assertEqual([a["href"] for a in tags(page, "a", class_="rid")], [f"/r/{self.kit}/book"])
+        cards = self.alice.get("/t/kit?view=cards").text
+        self.assertEqual([a["href"] for a in tags(cards, "a", class_="stretch")], [f"/r/{self.kit}/book"])
+
+    def test_the_calendar_page_has_the_details_one_tab_away(self):
+        page = self.page()
+        self.assertEqual([a["href"] for a in tags(page, "a") if a["_text"] == "Details"], [f"/r/{self.kit}"])
+
+    def test_other_ways_to_an_item_still_open_its_details(self):
+        self.assertEqual(self.alice.get(f"/r/{self.kit}").status_code, 200)
+        found = self.alice.get("/?q=Kit").text
+        self.assertIn(f'href="/r/{self.kit}"', found)
+        self.assertNotIn(f"/r/{self.kit}/book", found)
+
+    def test_a_type_that_cannot_be_booked_lists_as_before(self):
+        sid = self.store.create("strain", self.users.get("alice"), "A strain", {})
+        page = self.alice.get("/t/strain").text
+        self.assertIn(f'data-href="/r/{sid}"', page)
+        self.assertNotRegex(page, r"/r/\w+-\d+/book")
+
+    def test_the_personal_collection_of_a_bookable_type_is_not_bookable_and_lists_as_before(self):
+        self.store.save_schema("kit", dict(KIT, permissions={"personal": "all"}), self.root)
+        r = self.post(self.alice, "/t/kit/new", {"name": "My own kit", "collection": "mine"})
+        self.assertEqual(r.status_code, 303, r.text[:200])
+        page = self.alice.get("/t/kit?c=mine").text
+        self.assertIn("My own kit", page)
+        self.assertNotRegex(page, r"/r/\w+-\d+/book")
+
+
+class Changing(Form):
+    def setUp(self):
+        super().setUp()
+        self.mine = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="mine")
+        self.his = self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00", note="his")
+        self.block = self.book("root", "2026-12-17T08:00", "2026-12-17T12:00", note="service", block=True)
+
+    def url(self, b, **query):
+        return f"/r/{self.kit}/book/{b['id']}" + ("?" + "&".join(f"{k}={v}" for k, v in query.items()) if query else "")
+
+    def change(self, c, b, start=None, end=None, note=None, **extra):
+        return self.post(c, self.url(b), {"start": start or b["start"], "end": end or b["end"], "note": b["note"] if note is None else note, **extra})
+
+    def changeable(self, page):
+        """The booked cells that can be clicked to change, with the address they lead to."""
+        return {c["_text"].split()[0]: c["data-change"] for c in self.cells(page) if c.get("data-change")}
+
+    # the calendar and the lists
+    def test_a_person_clicks_their_own_entry_on_the_calendar_an_administrator_any(self):
+        self.assertEqual(self.changeable(self.page(self.alice, "?week=2026-12-14")), {"You": self.url(self.mine, week="2026-12-14")})
+        self.assertEqual(self.changeable(self.page(self.bob, "?week=2026-12-14")), {"You": self.url(self.his, week="2026-12-14")})
+        self.assertEqual(len(self.changeable(self.page(self.admin, "?week=2026-12-14"))), 3)             # Alice's, Bob's and the block
+
+    def test_an_entry_that_cannot_be_changed_is_not_a_link(self):
+        page = self.page(self.bob, "?week=2026-12-14")
+        links = [a["href"] for a in tags(page, "a", class_="change")]
+        self.assertEqual(links, [self.url(self.his, week="2026-12-14")])
+
+    def test_the_link_keeps_the_view_the_person_was_in(self):
+        self.assertEqual([a["href"] for a in tags(self.page(self.alice, "?day=2026-12-15&full=1"), "a", class_="change")],
+                         [self.url(self.mine, week="2026-12-14", full="1", day="2026-12-15")])
+
+    def test_the_lists_have_a_change_link_beside_cancel(self):
+        page = self.page(self.alice, "?week=2026-12-14")
+        self.assertEqual([a["href"] for a in tags(page, "a", class_="changebtn")], [self.url(self.mine, week="2026-12-14")])
+        mine = self.alice.get("/me/bookings").text
+        self.assertEqual([a["href"] for a in tags(mine, "a", class_="changebtn")], [self.url(self.mine, **{"from": "me"})])
+
+    def test_the_script_opens_the_change_page_from_a_click_on_the_entry(self):
+        js = self.alice.get("/static/bookings.js").text
+        for needle in ("td.bk[data-change]", "data-change", "location"):
+            self.assertIn(needle, js)
+
+    # the page
+    def test_the_change_page_has_the_booking_in_a_form_and_a_way_to_cancel_it(self):
+        r = self.alice.get(self.url(self.mine, week="2026-12-14"))
+        self.assertEqual(r.status_code, 200)
+        page = r.text
+        self.assertEqual([tags(page, "input", name=n)[0]["value"] for n in ("start", "end", "note")], ["2026-12-15T10:00", "2026-12-15T11:00", "mine"])
+        [form] = tags(page, "form", action=self.url(self.mine), method="post")
+        self.assertEqual(tags(page, "input", name="week")[0]["value"], "2026-12-14")
+        self.assertTrue(tags(page, "input", name="csrf_token"))
+        self.assertEqual([b["_text"] for b in tags(page, "button", class_="primary")], ["Save"])
+        self.assertEqual([f["action"] for f in tags(page, "form", class_="cancel")], [self.url(self.mine) + "/cancel"])
+        self.assertEqual(re.findall(r"<script(?![^>]*\ssrc=)[^>]*>", page), [])
+
+    def test_nobody_else_gets_to_it_and_what_does_not_exist_is_missing(self):
+        self.assertEqual(self.bob.get(self.url(self.mine)).status_code, 403)
+        self.assertEqual(self.admin.get(self.url(self.mine)).status_code, 200)
+        self.assertEqual(self.alice.get(self.url(self.block)).status_code, 403)
+        self.assertEqual(self.alice.get(f"/r/{self.kit}/book/deadbeef").status_code, 404)
+        self.assertEqual(self.alice.get(f"/r/KT-99/book/{self.mine['id']}").status_code, 404)
+
+    def test_a_booking_that_has_begun_shows_its_start_but_does_not_let_it_change(self):
+        began = bookings.book(self.store, self.users.get("alice"), self.kit, "2026-12-14T08:00", "2026-12-14T11:00", now=dt.datetime(2026, 12, 14, 7, 0))
+        page = self.alice.get(self.url(began)).text
+        [start] = tags(page, "input", name="start")
+        self.assertIn("readonly", start)
+        self.assertIn("has begun", page)
+        self.assertNotIn("readonly", tags(page, "input", name="end")[0])
+
+    def test_a_cancelled_or_finished_booking_leads_back_to_the_week_with_a_reason(self):
+        gone = self.book("alice", "2026-12-18T10:00", "2026-12-18T11:00")
+        bookings.cancel(self.store, self.users.get("alice"), self.kit, gone["id"], now=NOW)
+        r = self.alice.get(self.url(gone, week="2026-12-14"))
+        self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{self.kit}/book?week=2026-12-14"))
+        self.assertIn("cancelled", self.alice.get(r.headers["location"]).text)
+
+    # saving
+    def test_saving_changes_the_booking_in_one_commit_and_shows_the_week_of_its_new_time(self):
+        before = self.commits()
+        r = self.change(self.alice, self.mine, "2026-12-23T13:00", "2026-12-23T15:30", "moved")
+        self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{self.kit}/book?week=2026-12-21"))
+        self.assertEqual(self.commits(), before + 1)
+        self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), f"{self.kit}: change booking by {self.uid('alice')}")
+        page = self.alice.get(r.headers["location"]).text
+        self.assertIn("Changed", page)
+        self.assertIn("Wed 23 Dec 13:00 to 15:30", page)
+        self.assertEqual([b["note"] for b in self.listed() if b["id"] == self.mine["id"]], ["moved"])
+
+    def test_the_view_the_person_came_from_is_kept(self):
+        r = self.change(self.alice, self.mine, "2026-12-15T12:00", "2026-12-15T13:00", day="2026-12-15", full="1")
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15&full=1")
+        r = self.change(self.alice, self.mine, "2026-12-15T09:00", "2026-12-15T10:00", **{"from": "me"})
+        self.assertEqual(r.headers["location"], "/me/bookings")
+
+    def test_nothing_to_change_says_so_and_commits_nothing(self):
+        before = self.commits()
+        r = self.change(self.alice, self.mine)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.commits(), before)
+        self.assertIn("Nothing was changed", self.alice.get(r.headers["location"]).text)
+
+    def test_what_the_rules_refuse_comes_back_on_the_change_page_with_what_was_typed(self):
+        for start, end, field, words, code in (("2026-12-15T10:10", "2026-12-15T11:00", "start", "quarter hour", 422),
+                                               ("2026-12-15T10:00", "2026-12-15T09:00", "end", "after the start", 422),
+                                               ("2026-12-15T10:00", "2026-12-16T10:15", "end", "24 hours", 422),
+                                               ("2026-12-16T10:30", "2026-12-16T11:30", None, "booked by Bob", 409)):
+            before = self.commits()
+            r = self.change(self.alice, self.mine, start, end, "typed")
+            self.assertEqual(r.status_code, code, (start, end))
+            self.assertEqual([tags(r.text, "input", name=n)[0]["value"] for n in ("start", "end", "note")], [start, end, "typed"])
+            self.assertIn(words, r.text)
+            self.assertEqual(self.commits(), before)
+
+    def test_only_the_person_or_an_administrator_saves_and_a_csrf_token_is_needed(self):
+        before = self.commits()
+        self.assertEqual(self.change(self.bob, self.mine, note="x").status_code, 403)
+        self.assertEqual(self.change(self.alice, self.block, note="x").status_code, 403)
+        r = self.alice.post(self.url(self.mine), data={"start": "2026-12-15T12:00", "end": "2026-12-15T13:00", "note": ""})
+        self.assertIn(r.status_code, (400, 403))
+        self.assertEqual(self.commits(), before)
+        self.assertEqual(self.change(self.admin, self.mine, "2026-12-15T12:00", "2026-12-15T13:00").status_code, 303)
+
+    def test_two_people_cannot_change_into_the_same_time(self):
+        r1 = self.change(self.alice, self.mine, "2026-12-19T10:00", "2026-12-19T11:00")
+        r2 = self.change(self.bob, self.his, "2026-12-19T10:30", "2026-12-19T11:30")
+        self.assertEqual((r1.status_code, r2.status_code), (303, 409))
+
+    def test_during_read_only_maintenance_only_administrators_change(self):
+        self.store.read_only = lambda: {"message": "upgrade"}
+        self.assertEqual(self.change(self.alice, self.mine, note="x").status_code, 503)
+        self.assertEqual(self.change(self.admin, self.mine, note="x").status_code, 303)
+        self.assertEqual(self.changeable(self.page(self.alice, "?week=2026-12-14")), {})

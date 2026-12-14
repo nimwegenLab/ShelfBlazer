@@ -3,8 +3,9 @@
 Pages are rendered for a made-up instance whose types are Books and Tools; none may mention strains, plasmids or the system the first
 instance came from, nor show example IDs with another instance's prefixes. A group's own wording belongs in its data repository
 (type definitions, config/checks/<type>.yaml, config/help.md), never in the code."""
-import ast, json, pathlib, re
+import ast, datetime as dt, json, pathlib, re
 
+from shelfblazer import bookings
 from shelfblazer.recordfile import parse_record, serialize_record
 from test_app import Base
 
@@ -47,10 +48,11 @@ class Pages(Base):
         rec_path.write_text(serialize_record(rec, [f["key"] for f in TOOL["fields"]]), encoding="utf-8")
         self.store.commit([str(rec_path)], "import: keeper", root)
         self.store.reload()
+        self.booked = bookings.book(self.store, root, self.tool, "2099-01-05T10:00", "2099-01-05T11:00", note="x", now=dt.datetime(2098, 12, 20, 9, 0))["id"]
 
     def test_no_page_names_another_groups_types_or_history(self):
         pages = ["/", "/?q=guide", "/t/book", "/t/book?c=mine", "/t/book/new", "/t/tool/new", f"/r/{self.book}", f"/r/{self.tool}",
-                 f"/r/{self.tool}/edit", f"/r/{self.tool}/book", "/me/bookings", "/t/book/import", "/scan?c=123", "/help", "/me",
+                 f"/r/{self.tool}/edit", f"/r/{self.tool}/book", f"/r/{self.tool}/book/{self.booked}", "/me/bookings", "/t/book/import", "/scan?c=123", "/help", "/me",
                  "/admin/types", "/admin/types/book", "/admin/types/tool", "/admin/users", "/admin/help"]
         root = self.client("root")
         found = {}

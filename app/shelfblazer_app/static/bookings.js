@@ -1,8 +1,13 @@
-// Booking: click a free quarter of an hour on the week, or drag over several, to fill in From and To of the form below.
+// Booking: click an entry of one's own to change it; click a free quarter of an hour on the week, or drag over several, to fill in From and To of the form below.
 // The form works without this script; the script only saves typing. A click on one quarter gives an hour.
 (function () {
   var table = document.querySelector("table.cal"), form = document.querySelector("form.bookform");
-  if (!table || !form) { return; }
+  if (!table) { return; }
+  table.addEventListener("click", function (e) {      // a click on an entry that may be changed opens the page for it (its name is a link too)
+    var td = e.target.closest ? e.target.closest("td.bk[data-change]") : null;
+    if (td && !e.target.closest("a")) { window.location.href = td.getAttribute("data-change"); }
+  });
+  if (!form) { return; }
   var from = form.querySelector("input[name=start]"), to = form.querySelector("input[name=end]");
   var cells = {};                                     // slot ("2026-12-14T09:00") -> the free cell that is not in the past
   table.querySelectorAll("td.free[data-slot]").forEach(function (td) {
