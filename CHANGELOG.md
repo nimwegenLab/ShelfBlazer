@@ -19,6 +19,7 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ### Changed
 - `rename-prefix` also moves the bookings of the renamed records (the preview counts them). `move-to-personal` refuses a record that has bookings.
+- **Types page, *Who may do what*:** the choices have shorter names ("Its creator and administrators" instead of a whole sentence) so they are not cut off on a phone; what each one means is written under it. The rules themselves are unchanged.
 
 ### Upgrading
 - **A new folder in the data repository:** `bookings/<ID>/<year-month>.json`, next to `data/` and `config/`, created on the first booking. Nothing to do for a repository that has none. Backups that copy the whole repository include it; a backup that copies only `data/` and `config/` must add `bookings/`.

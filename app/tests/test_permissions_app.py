@@ -261,6 +261,27 @@ class TestOverview(Perm):
 
 
 class TestSettingsPage(Perm):
+    def rule_box(self):
+        page = self.root_c.get("/admin/types/plasmid").text
+        return re.search(r'(?s)<legend>Who may do what</legend>(.*?)</fieldset>', page).group(1)
+
+    def test_every_choice_fits_a_phone_and_what_it_means_is_written_below_it(self):
+        """A select cannot wrap its text, so on a narrow screen a long choice is cut off. Each choice stays short (the longest that fits a
+        390 px window is about 40 characters); the longer explanation sits in a line under the select."""
+        box = self.rule_box()
+        choices = re.findall(r"<option[^>]*>([^<]*)</option>", box)
+        self.assertEqual(len(choices), 10)
+        self.assertEqual([c for c in choices if len(c) > 34], [])
+        for words in ("hides the type from everyone else", "stops people deleting their own", "deleting stays with its creator and administrators",
+                      "keep their own records, besides the lab's"):
+            self.assertIn(words, box)
+
+    def test_the_choices_still_mean_what_they_did(self):
+        box = self.rule_box()
+        for name, values in (("perm_read", ["", "admin"]), ("perm_create", ["", "admin"]), ("perm_edit", ["", "admin", "all"]), ("perm_personal", ["", "all", "admin"])):
+            select = re.search(rf'(?s)<select name="{name}">(.*?)</select>', box).group(1)
+            self.assertEqual(re.findall(r'<option value="([^"]*)"', select), values, name)
+
     def test_admin_sets_rules_and_the_page_shows_them(self):
         self.post(self.root_c, "/admin/types/plasmid/settings", {"name": "Plasmid", "color": "", "columns": ["created_by"], "perm_read": "", "perm_create": "admin", "perm_edit": "all"})
         self.assertEqual(self.store.schemas["plasmid"]["permissions"], {"create": "admin", "edit": "all"})
