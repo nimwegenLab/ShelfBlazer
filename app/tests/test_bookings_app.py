@@ -804,3 +804,30 @@ class Script(Week):
         self.assertIn("required", start)                                                                                  # a plain form, no script needed
         free = [c for c in calendar(page)[2] if "free" in c["class"].split() and "past" not in c["class"].split()]
         self.assertTrue(free and all(c["data-slot"] for c in free))
+
+
+class PhoneLayout(Week):
+    """The calendar and the lists must hold their shape in a narrow window (seen in the phone screenshots)."""
+
+    def css(self):
+        return self.alice.get("/static/style.css").text
+
+    def rules(self, selector_part):
+        """Every CSS rule whose selector contains the text, as (selector, body)."""
+        return [(s, b) for s, b in re.findall(r"([^{}]+)\{([^{}]*)\}", self.css()) if selector_part in s]
+
+    def test_the_height_of_a_row_sits_on_the_row_so_a_row_with_only_a_booking_keeps_it(self):
+        """In a day with one column, a row covered by a booking has no free cell to hold it open; the cell height alone lets it shrink."""
+        rows = [b for s, b in self.rules("table.cal") if re.search(r"table\.cal(\s+tbody)?\s+tr(?![\w.:])", s.strip())]
+        self.assertTrue(any(re.search(r"(?<![-\w])height:\s*1\.25rem", b) for b in rows), rows)
+
+    def phone_rules(self):
+        [block] = [line for line in self.css().splitlines() if line.startswith("@media (max-width:640px){.calnav")]
+        return block
+
+    def test_in_a_narrow_window_the_list_of_bookings_may_break_its_first_column(self):
+        """The "When" column does not break on a wide screen; on a phone it must, or the note and the Cancel button run off the screen."""
+        self.assertRegex(self.phone_rules(), r"table\.bklist td:first-child\{[^}]*white-space:\s*normal")
+
+    def test_the_list_never_breaks_on_a_wide_screen(self):
+        self.assertTrue(any("white-space:nowrap" in b for s, b in self.rules("table.bklist td:first-child") if not s.startswith("@")))
