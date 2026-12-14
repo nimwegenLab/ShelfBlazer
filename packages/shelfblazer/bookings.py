@@ -82,6 +82,27 @@ def plural(n, word):
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+def length_words(delta):
+    """A length of time in plain words: "24 hours", "24 hours and 15 minutes"."""
+    minutes = int(delta.total_seconds() // 60)
+    hours, rest = divmod(minutes, 60)
+    return " and ".join(part for part in (plural(hours, "hour") if hours else "", plural(rest, "minute") if rest else "") if part)
+
+
+def run_of(own, first, last):
+    """The start and end of the run a booking from ``first`` to ``last`` would make with the bookings that touch it (``own`` are the
+    spans of the person's other bookings of this record): one that ends where the run starts, or starts where it ends, joins it."""
+    joined = True
+    while joined:
+        joined = False
+        for old_first, old_last in own:
+            if old_last == first and old_first < first:
+                first, joined = old_first, True
+            elif old_first == last and old_last > last:
+                last, joined = old_last, True
+    return first, last
+
+
 # ---------------------------------------------------------------------------------------------- the files
 def _folder(store, rid):
     return os.path.join(store.repo, FOLDER, rid)
@@ -227,11 +248,17 @@ def book(store, actor, rid, start, end, note="", block=False, now=None):
         if first and last and last > first and not block:
             if last - first > dt.timedelta(hours=rules["max_hours"]):
                 errors["end"] = f"a booking can last {plural(rules['max_hours'], 'hour')} at most"
+        files = [(month, path, _read(path)) for month, path in _files(store, rid)]
+        if first and last and last > first and not block and "end" not in errors:             # bookings that touch one's own are one run
+            own = [span(b) for _, _, items in files for b in items if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"]]
+            run_first, run_last = run_of(own, first, last)
+            if run_last - run_first > dt.timedelta(hours=rules["max_hours"]):
+                errors["end"] = (f"with your bookings right next to it this would be {length_words(run_last - run_first)} in a row; "
+                                 f"the longest is {plural(rules['max_hours'], 'hour')}")
         if first and not block and "start" not in errors and first.date() > now.date() + dt.timedelta(days=rules["days_ahead"]):
             errors["start"] = f"you can book {plural(rules['days_ahead'], 'day')} ahead at most"
         if errors:
             raise ValidationError(errors)
-        files = [(month, path, _read(path)) for month, path in _files(store, rid)]
         for month, _, items in files:
             for b in items:
                 if month <= fmt(last)[:7] and not b["cancelled_at"]:

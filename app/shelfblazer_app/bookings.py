@@ -162,7 +162,7 @@ def register(app, c):
                         can_book=can_book, can_block=can_block, why_not=why_not, form=form or dict(start=start, end=end, note="", block=False),
                         errors={k: v for k, v in errors.items() if k in ("start", "end", "note")},
                         banner=message or "; ".join(v for k, v in errors.items() if k not in ("start", "end", "note")),
-                        rules=f"A booking lasts {bookings.plural(rules['max_hours'], 'hour')} at most and can start up to {bookings.plural(rules['days_ahead'], 'day')} ahead."
+                        rules=f"A booking lasts {bookings.plural(rules['max_hours'], 'hour')} at most (bookings of yours that touch count as one) and can start up to {bookings.plural(rules['days_ahead'], 'day')} ahead."
                               f" Times are in steps of {bookings.STEP} minutes.")
 
     @app.get("/r/{rid}/book", response_class=HTMLResponse)

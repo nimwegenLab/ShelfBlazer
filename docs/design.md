@@ -647,7 +647,7 @@ Resources: `conventions://<type>` (the `guidance` of the type's rules file, `con
 |---|---|
 | What can be booked | Records of a type that has a `bookable` setting. Nothing in the code names a kind of item. |
 | Time step | 15 minutes, fixed. A start and an end are on :00, :15, :30 or :45. |
-| Length | May cross midnight and run for several days. The type sets the longest booking, `max_hours` (default 24, never more than 336, which is 14 days). |
+| Length | May cross midnight and run for several days. The type sets the longest booking, `max_hours` (default 24, never more than 336, which is 14 days). **Bookings of one person that touch** (one ends where the next starts, same record) count as one run, and the run may not exceed `max_hours` either, so two back-to-back bookings cannot get round the limit. Cancelled bookings and blocks are not counted. A gap of 15 minutes ends the run: the time between is the others' chance. |
 | How far ahead | `days_ahead` (default 30, at most 365): a booking has to start no later than that many days from today, counted in calendar days. |
 | Who may book | `who`: `all` (default) or `admin`. They must also be able to see the record. |
 | Overlap | Refused. Back to back (10:00 to 11:00, then 11:00 to 12:00) is fine: `new_start < old_end and old_start < new_end`, for bookings that are not cancelled. |

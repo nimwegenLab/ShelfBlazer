@@ -95,6 +95,52 @@ class Making(Booking):
         self.book(BOB, "2026-12-14T10:00", "2026-12-14T11:00", rid=self.a[0])
         self.assertEqual(len(self.stored(rid=self.a[0])), 1)
 
+    def test_bookings_that_touch_count_as_one_so_two_of_them_cannot_get_round_the_longest(self):
+        self.book(ALICE, "2026-12-15T10:00", "2026-12-16T10:00")                                  # 24 hours: the longest
+        e = self.refused(ValidationError, self.book, ALICE, "2026-12-16T10:00", "2026-12-16T10:15")
+        self.assertIn("24 hours", e.errors["end"])
+        self.assertIn("24 hours and 15 minutes", e.errors["end"])                                     # the run it would make
+        self.assertEqual(len(self.stored()), 1)
+
+    def test_the_run_is_counted_in_front_of_a_booking_too_and_over_a_chain_of_many(self):
+        self.book(ALICE, "2026-12-16T00:00", "2026-12-16T10:00")
+        self.book(ALICE, "2026-12-16T10:00", "2026-12-16T20:00")                                  # 20 hours so far, in two
+        self.refused(ValidationError, self.book, ALICE, "2026-12-16T20:00", "2026-12-17T01:00")  # behind them: 25 hours
+        self.refused(ValidationError, self.book, ALICE, "2026-12-15T19:00", "2026-12-16T00:00")  # in front of them: 25 hours
+        self.book(ALICE, "2026-12-16T20:00", "2026-12-17T00:00")                                  # exactly 24 hours is fine
+        self.assertEqual(len(self.stored()), 3)
+
+    def test_a_booking_that_fills_the_hole_between_two_joins_them_and_counts_both(self):
+        self.book(ALICE, "2026-12-16T00:00", "2026-12-16T12:00")
+        self.book(ALICE, "2026-12-16T14:00", "2026-12-17T02:00")
+        e = self.refused(ValidationError, self.book, ALICE, "2026-12-16T12:00", "2026-12-16T14:00")  # 26 hours in all
+        self.assertIn("end", e.errors)
+
+    def test_a_gap_starts_the_count_again_and_other_people_are_not_counted(self):
+        self.book(ALICE, "2026-12-15T10:00", "2026-12-16T10:00")
+        self.book(ALICE, "2026-12-16T10:15", "2026-12-17T10:15")                                  # a quarter of an hour left for others
+        self.book(BOB, "2026-12-17T10:15", "2026-12-18T10:15")                                    # someone else, right after
+        self.assertEqual(len(self.stored()), 3)
+
+    def test_a_cancelled_booking_no_longer_counts(self):
+        first = self.book(ALICE, "2026-12-15T10:00", "2026-12-16T10:00")
+        bookings.cancel(self.store, ALICE, self.rid, first["id"], now=NOW)
+        self.book(ALICE, "2026-12-16T10:00", "2026-12-17T10:00")
+        self.assertEqual(len(self.stored()), 2)
+
+    def test_a_block_is_not_part_of_anyones_run_and_has_no_run_of_its_own(self):
+        self.book(ROOT, "2026-12-15T10:00", "2026-12-20T10:00", note="service", block=True)
+        self.book(ROOT, "2026-12-20T10:00", "2026-12-25T10:00", note="service", block=True)     # blocks run on without limit
+        self.book(ALICE, "2026-12-25T10:00", "2026-12-26T10:00")
+        self.assertEqual(len(self.stored()), 3)
+
+    def test_the_run_follows_the_limit_of_the_type(self):
+        self.rules(max_hours=2)
+        self.book(ALICE, "2026-12-15T10:00", "2026-12-15T11:00")
+        self.book(ALICE, "2026-12-15T11:00", "2026-12-15T12:00")
+        e = self.refused(ValidationError, self.book, ALICE, "2026-12-15T12:00", "2026-12-15T12:15")
+        self.assertIn("2 hours", e.errors["end"])
+
     def test_a_bookable_setting_without_keys_means_the_defaults(self):
         self.store.save_schema("kit", dict(KIT, bookable={}), ROOT)
         self.book(ALICE, "2026-12-14T10:00", "2026-12-15T10:00")                              # 24 hours

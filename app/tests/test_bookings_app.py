@@ -359,6 +359,14 @@ class Booking(Form):
         self.assertEqual(sorted(results), [303, 409])
         self.assertEqual(len(self.listed()), 1)
 
+    def test_a_booking_next_to_ones_own_counts_with_it(self):
+        self.assertEqual(self.submit(self.alice, "2026-12-15T10:00", "2026-12-16T10:00").status_code, 303)
+        before = self.commits()
+        r = self.submit(self.alice, "2026-12-16T10:00", "2026-12-16T11:00")
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("25 hours", self.errors(r.text))
+        self.assertEqual(self.commits(), before)
+
     def test_what_the_rules_refuse_comes_back_with_the_reason_next_to_the_field(self):
         for start, end, field, words in (("2026-12-15T10:00", "2026-12-15T09:00", "end", "after the start"),
                                          ("2026-12-15T10:10", "2026-12-15T11:00", "start", "quarter hour"),
