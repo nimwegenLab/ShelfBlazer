@@ -19,7 +19,7 @@ from . import __version__, idlabels, scan as scanning
 from .accounts import APPEARANCES, LOOKS
 from .cells import make as make_cells
 from .middleware import BodyLimit, NeedLogin, add_error_pages, add_security_headers
-from .views import hue_of, initials, owner_tags, svg_icon, time_ago  # svg_icon is also imported from here by the tests
+from .views import hue_of, initials, owner_tags, person_hue, svg_icon, time_ago  # svg_icon is also imported from here by the tests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The pages where people type changes: during read-only maintenance, non-administrators get the notice instead of the form
@@ -146,7 +146,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                     is_mine=lambda rec: bool(u) and rec["created_by"] == u["uid"], id_hue=lambda rid: type_hue(store.prefix_type[ids.prefix_of(rid)]) if ids.prefix_of(rid) in store.prefix_type else "", id_pattern=ids.JS_FULL, is_personal=ids.is_personal,
                     can_edit=lambda r: store.can_edit(u, r), can_create=lambda slug: store.can_create(u, slug), can_create_personal=lambda slug: bool(u) and perms.can_create_personal(u, store.schemas[slug]),
                     md=lambda text, owner=None: md.render(text, store.visible_records(u), owner, lambda rid: rid),   # the key: idlabels labels and marks it
-                    appearance=appearance_of(request), look=look_of(request), hue=hue_of, type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
+                    appearance=appearance_of(request), look=look_of(request), hue=hue_of, person_hue=lambda uid: person_hue(users, uid), type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
                     here=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                     can_scan=bool(u) and bool(scanning.types(store, u)), my_nav=my_types(u),
                     book_nav=any(perms.bookable_setting(store.schemas[s]) is not None for s in ok),

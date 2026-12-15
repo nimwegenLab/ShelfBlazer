@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from shelfblazer import fields as fieldrules, formula, ids
 from shelfblazer.search import norm
 from .format import short_storage, storage_chunks
-from .views import hue_of, initials
+from .views import hue_of, initials, person_hue
 
 IMAGE_EXTENSIONS = frozenset(("jpg", "jpeg", "png", "webp", "gif", "avif"))      # shown as pictures; other files (HEIC) stay plain links
 
@@ -56,7 +56,7 @@ def make(store, users, display):
         if key == "name":
             return dict(text=rec["name"], sort=norm(rec["name"]))
         if key == "created_by":
-            n = display(rec["created_by"]); return dict(text=n, sort=norm(n), avatar=initials(n), ahue=hue_of(rec["created_by"]))
+            n = display(rec["created_by"]); return dict(text=n, sort=norm(n), avatar=initials(n), ahue=person_hue(users, rec["created_by"]))
         if key == "created_at":
             return dict(text=(rec["created_at"] or "")[:10], sort=rec["created_at"] or "")
         v = rec["fields"].get(key)

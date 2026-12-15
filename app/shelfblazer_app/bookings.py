@@ -13,7 +13,7 @@ from starlette.requests import Request
 
 from shelfblazer import bookings, perms
 from shelfblazer.errors import Conflict, Forbidden, ReadOnly, ValidationError
-from .views import hue_of
+from .views import hue_of, person_hue
 
 WORKDAY, WHOLE_DAY = (7, 20), (0, 24)               # the hours shown by default, and on request
 SLOT = dt.timedelta(minutes=bookings.STEP)
@@ -80,7 +80,7 @@ def _rows(columns, first_hour):
             for row in range(len(columns[0]))]
 
 
-def build_grid(days, found, hours, step_now, label_of, mine_uid, change_for=None):
+def build_grid(days, found, hours, step_now, label_of, mine_uid, change_for=None, hue_for=hue_of):
     """The rows of the table: [{"hour": "08:00" or None, "cells": [cell, ...]}], with only the cells that start in the row (the others
     are covered by a ``rowspan`` above). A cell is a free quarter (``free``, its ``slot``, whether it is ``past``) or a booking
     (``rowspan`` and what to say, and what the small window needs to change it). A booking is cut at the day and at the hours."""
@@ -94,7 +94,7 @@ def build_grid(days, found, hours, step_now, label_of, mine_uid, change_for=None
             block = bool(b["block"])
             who = (f"Blocked: {b['note']}" if b["note"] else "Blocked") if block else ("You" if b["by"] == mine_uid else label_of(b["by"]))
             link = change_for(b) if change_for else ""
-            return dict(who=who, note="" if block else b["note"], block=block, mine=b["by"] == mine_uid, hue=hue_of(b["by"]),
+            return dict(who=who, note="" if block else b["note"], block=block, mine=b["by"] == mine_uid, hue=hue_for(b["by"]),
                         before=label_for(start, day) if start < top else "", after=label_for(end, day) if end > bottom else "",
                         title=f"{who}, {when(b)}" + (f": {b['note']}" if b["note"] and not block else ""), id=b["id"], change=link,
                         start=b["start"], end=b["end"], rawnote=b["note"], begun=start <= step_now)
@@ -215,7 +215,10 @@ def register(app, c):
         def link_of(b):
             return change_url(rid, b["id"], monday.isoformat(), full, one.isoformat() if one else None) \
                 if not paused and bookings.changeable(user, rec, schema, b, now) else ""
-        rows = build_grid(days, found, hours, bookings.current_step(now), c.display, user["uid"], link_of)
+        colour = lambda uid: person_hue(c.users, uid)
+        rows = build_grid(days, found, hours, bookings.current_step(now), c.display, user["uid"], link_of, colour)
+        people = sorted({b["by"] for b in found if not b["block"]}, key=lambda uid: (uid != user["uid"], c.display(uid).lower()))        # you first, then by name
+        people = [dict(hue=colour(uid), name="You" if uid == user["uid"] else c.display(uid)) for uid in people]
         rules = perms.bookable_setting(schema)
         can_book, can_block = perms.can_book(user, rec, schema) and not paused, perms.can_block(user, rec, schema) and not paused
         why_not = ("" if can_book or can_block else "Booking is paused during maintenance." if paused else f"This {schema['name'].lower()} is archived: it takes no new bookings."
@@ -227,7 +230,7 @@ def register(app, c):
         changes = any(it["change"] for it in items)
         create = dict(action=f"/r/{rid}/book", full=full, day=one.isoformat() if one else "") if can_book else None          # the small window can book this item
         errors = errors or {}
-        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=hue_of(user["uid"]), schema=schema, rows=rows, items=items, full=full,
+        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=colour(user["uid"]), people=people, schema=schema, rows=rows, items=items, full=full,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
                         monday=monday.isoformat(), single=bool(one), day=one.isoformat() if one else "",
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
@@ -423,7 +426,7 @@ def register(app, c):
                 if group:
                     choices.append((store.schemas[slug]["name"] + "s", group))
         pop_return = return_of(mon, whole, mon_day, me=True)
-        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, my_hue=hue_of(user["uid"]), rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
+        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, my_hue=person_hue(c.users, user["uid"]), rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), lanes=n, url=None if one else mine_url(day=d.isoformat(), full=whole)) for d, n in zip(days, lanes)],
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}",
                         prev_url=mine_url(day=(one - dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday - dt.timedelta(days=7)).isoformat(), whole),

@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from unittest import mock
 
 from shelfblazer import bookings
-from shelfblazer_app.views import hue_of
+from shelfblazer_app.views import person_hue
 from test_app import Base, STRAIN, tags
 
 NOW = dt.datetime(2026, 12, 14, 9, 7)
@@ -1363,14 +1363,57 @@ class PickColour(MyBase):
     def test_the_free_part_of_the_calendar_has_the_colour_of_the_person_on_the_page_of_an_item(self):
         for who, name in ((self.alice, "alice"), (self.bob, "bob")):
             page = self.page(who, "?week=2026-12-14")
-            self.assertEqual(self.body_hue(page), str(hue_of(self.uid(name))), name)
+            self.assertEqual(self.body_hue(page), str(person_hue(self.users, self.uid(name))), name)
         mine = next(c for c in self.cells(self.page(self.alice, "?week=2026-12-14")) if c["_text"].startswith("You"))
         self.assertEqual(mine["data-hue"], self.body_hue(self.page(self.alice, "?week=2026-12-14")))
 
     def test_and_on_my_bookings(self):
-        self.assertEqual(self.body_hue(self.mine()), str(hue_of(self.uid("alice"))))
-        self.assertEqual(self.body_hue(self.mine(self.bob)), str(hue_of(self.uid("bob"))))
+        self.assertEqual(self.body_hue(self.mine()), str(person_hue(self.users, self.uid("alice"))))
+        self.assertEqual(self.body_hue(self.mine(self.bob)), str(person_hue(self.users, self.uid("bob"))))
 
     def test_what_is_picked_takes_the_colour_of_the_calendar_it_is_in(self):
         css = self.alice.get("/static/style.css").text
         self.assertRegex(css, r"td\.free\.pick\{[^}]*background:var\(--c-soft\)[^}]*outline:1px solid var\(--c\)")
+
+
+class WhoIsWho(Week):
+    """The calendar of an item says who has which colour."""
+    def setUp(self):
+        super().setUp()
+        self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00")
+        self.book("alice", "2026-12-17T10:00", "2026-12-17T11:00")
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00")
+        self.book("root", "2026-12-18T08:00", "2026-12-18T12:00", note="service", block=True)
+
+    def people(self, page):
+        return [(li["data-hue"], li["_text"].strip()) for li in tags(page, "li", class_="person")]
+
+    def uid(self, name):
+        return self.users.get(name)["uid"]
+
+    def test_the_people_with_a_booking_in_the_week_are_named_with_their_colour_you_first(self):
+        page = self.page(self.alice, "?week=2026-12-14")
+        want = [(str(person_hue(self.users, self.uid("alice"))), "You"), (str(person_hue(self.users, self.uid("bob"))), self.users.get("bob")["name"])]
+        self.assertEqual(self.people(page), want)
+        self.assertEqual(self.people(self.page(self.bob, "?week=2026-12-14"))[0][1], "You")
+
+    def test_each_person_is_named_once_and_a_block_is_not_a_person(self):
+        names = [n for _, n in self.people(self.page(self.admin, "?week=2026-12-14"))]
+        self.assertEqual(sorted(names), sorted([self.users.get("alice")["name"], self.users.get("bob")["name"]]))
+        self.assertNotIn("service", " ".join(names))
+
+    def test_the_colour_in_the_legend_is_the_colour_of_the_entries(self):
+        page = self.page(self.alice, "?week=2026-12-14")
+        legend = dict((name, hue) for hue, name in self.people(page))
+        entries = {c["_text"].split()[0]: c["data-hue"] for c in self.cells(page) if "data-hue" in c}
+        self.assertEqual(entries["You"], legend["You"])
+        self.assertEqual(entries[self.users.get("bob")["name"].split()[0]], legend[self.users.get("bob")["name"]])
+
+    def test_a_week_with_nobody_has_no_legend_and_a_day_names_only_its_people(self):
+        self.assertEqual(self.people(self.page(self.alice, "?week=2026-12-21")), [])
+        self.assertEqual([n for _, n in self.people(self.page(self.alice, "?day=2026-12-16"))], [self.users.get("bob")["name"]])
+
+    def test_the_legend_is_plain_text_without_a_link_or_style(self):
+        page = self.page(self.alice, "?week=2026-12-14")
+        self.assertEqual(tags(page, "a", class_="legendlink"), [])
+        self.assertNotRegex(page, r"\sstyle=")
