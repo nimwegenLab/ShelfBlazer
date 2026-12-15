@@ -1224,6 +1224,11 @@ class Popover(ChangeBase):
             self.assertIn(needle, js)
         self.assertNotRegex(js, r"\beval\(|innerHTML|document\.write|setAttribute\(.style")
 
+    def test_a_button_in_the_window_that_cannot_be_pressed_is_grey_and_does_not_look_pressable(self):
+        css = self.alice.get("/static/style.css").text
+        self.assertRegex(css, r"#bookpop button:disabled(?:,#bookpop button:disabled:hover)?\{[^}]*background:var\(--hover\)[^}]*color:var\(--muted\)[^}]*cursor:not-allowed")
+        self.assertIn("filter:none", re.search(r"#bookpop button:disabled[^{]*\{[^}]*\}", css).group(0))                    # no darkening on hover
+
     def test_the_window_is_placed_beside_the_entry_on_a_wide_screen_and_at_the_bottom_on_a_phone(self):
         css = self.alice.get("/static/style.css").text
         self.assertRegex(css, r"#bookpop\{[^}]*position:absolute")
