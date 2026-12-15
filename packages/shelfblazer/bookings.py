@@ -17,7 +17,7 @@ type holds: the type's ``bookable`` setting is all that matters.
 import datetime as dt, json, os, re, secrets
 from zoneinfo import ZoneInfo
 
-from . import perms
+from . import ids, perms
 from .errors import Conflict, Forbidden, NotFound, StoreError, ValidationError
 from .recordfile import write_text
 
@@ -215,6 +215,17 @@ def my_calendar(store, actor, start, end):
     mine = _mine(store, actor)
     found = [(rec, b) for rec, b in mine if span(b)[0] < hi and lo < span(b)[1]]
     return sorted(found, key=lambda rb: (rb[1]["start"], rb[0]["id"], rb[1]["id"])), sorted({rec["id"] for rec, _ in mine})
+
+
+def bookable_records(store, actor):
+    """The records this person may book now: lab records of a type with a ``bookable`` setting that they see and that take bookings from
+    them (not archived, and the type's ``who`` lets them). In order of type prefix and number, for the list to choose from."""
+    out = []
+    for rec in store.records.values():
+        schema = store.schemas.get(rec["type"])
+        if schema is not None and perms.is_bookable(rec, schema) and store.readable(actor, rec["id"]) and perms.can_book(actor, rec, schema):
+            out.append(rec)
+    return sorted(out, key=lambda r: ((ids.parse(r["id"]).prefix, ids.parse(r["id"]).number)))
 
 
 def cancellable(actor, booking, now=None):

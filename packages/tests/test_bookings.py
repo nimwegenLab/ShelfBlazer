@@ -547,6 +547,36 @@ class MyCalendar(Booking):
         self.refused(ValidationError, bookings.my_calendar, self.store, ALICE, "soon", "2026-12-21T00:00")
 
 
+class Choosable(Booking):
+    """The items a person may book, for the list to choose from on My bookings."""
+    def ids(self, who):
+        return [rec["id"] for rec in bookings.bookable_records(self.store, who)]
+
+    def test_every_item_of_a_bookable_type_that_the_person_sees_in_order_of_id(self):
+        second = self.store.create("kit", ALICE, "Kit two", {})
+        self.assertEqual(self.ids(BOB), [self.rid, second])
+
+    def test_not_an_archived_item_a_personal_one_or_one_of_a_type_without_the_setting(self):
+        self.store.save_schema("kit", dict(KIT, permissions={"personal": "all"}), ROOT)
+        self.store.create("kit", ALICE, "My kit", {}, personal=True)
+        archived = self.store.create("kit", ALICE, "Put away", {})
+        self.store.set_archived(archived, ALICE, True)
+        self.assertEqual(self.ids(ALICE), [self.rid])
+        self.assertEqual(self.ids(BOB), [self.rid])                                 # the archived one is hidden from him as well
+        self.assertTrue(self.a)                                                      # a strain exists, and is not in the list
+
+    def test_not_an_item_the_person_may_not_see(self):
+        self.store.save_schema("vault", dict(KIT, name="Vault", prefix="VT", permissions={"read": "admin"}), ROOT, create=True)
+        vault = self.store.create("vault", ROOT, "Vault one", {})
+        self.assertEqual(self.ids(BOB), [self.rid])
+        self.assertEqual(self.ids(ROOT), [self.rid, vault])
+
+    def test_not_an_item_whose_type_lets_only_administrators_book(self):
+        self.rules(who="admin")
+        self.assertEqual(self.ids(ALICE), [])
+        self.assertEqual(self.ids(ROOT), [self.rid])
+
+
 class Blocks(Booking):
     def test_an_administrator_blocks_a_time_with_a_note(self):
         b = self.book(ROOT, "2026-12-17T13:00", "2026-12-17T17:00", note="maintenance", block=True)

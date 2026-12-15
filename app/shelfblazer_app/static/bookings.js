@@ -1,18 +1,36 @@
-// Booking: click an entry of one's own to change it in a small window; click a free quarter of an hour on the week, or drag over several, to fill in From and To of the form below.
-// The form works without this script; the script only saves typing. A click on one quarter gives an hour.
+// Booking: click an entry of one's own to change it in a small window; click a free quarter of an hour on the calendar, or drag over several, to book:
+// on the page of an item the click fills in From and To of the form below it; on My bookings it opens a small window to choose the item.
+// The pages work without this script (an entry's name is a link, and the item page has its form); the script saves clicks and typing.
 (function () {
   var table = document.querySelector("table.cal"), form = document.querySelector("form.bookform");
   if (!table) { return; }
-  var pop = document.getElementById("bookpop"), current = null;     // the small window: From, To and a cancel button, next to the entry
+  var pop = document.getElementById("bookpop"), current = null;     // the small window, next to the entry or the free time
+  var change = pop && pop.querySelector("form.popchange"), cancel = pop && pop.querySelector("form.popcancel"), fresh = pop && pop.querySelector("form.popnew");
   var phone = window.matchMedia ? window.matchMedia("(max-width: 640px)") : { matches: false };
+
+  function show(mode) {                               // the window has a part to change a booking and a part to make one
+    if (change) { change.hidden = cancel.hidden = mode !== "change"; }
+    if (fresh) { fresh.hidden = mode !== "new"; }
+  }
+  function place(rect) {
+    var width = pop.offsetWidth;
+    if (phone.matches) {                              // on a phone the window sits at the bottom of the screen (the stylesheet)
+      pop.style.left = "";
+      pop.style.top = "";
+      return;
+    }
+    var left = rect.right + 8;
+    if (left + width > window.innerWidth - 8) { left = Math.max(8, rect.left - 8 - width); }       // no room on the right: on the left
+    pop.style.left = (left + window.pageXOffset) + "px";
+    pop.style.top = (rect.top + window.pageYOffset) + "px";
+  }
   function closePop() {
-    if (!pop || !current) { return; }
-    current.classList.remove("open");
+    if (!pop || pop.hidden) { return; }
+    if (current) { current.classList.remove("open"); }
     current = null;
     pop.hidden = true;
   }
-  function openPop(td) {
-    var change = pop.querySelector("form.popchange"), cancel = pop.querySelector("form.popcancel");
+  function openPop(td) {                              // change or cancel the booking of this entry
     var base = "/r/" + td.getAttribute("data-rid") + "/book/" + td.getAttribute("data-id");
     change.action = base;
     cancel.action = base + "/cancel";
@@ -22,51 +40,56 @@
     if (current) { current.classList.remove("open"); }
     current = td;
     td.classList.add("open");
+    show("change");
     pop.hidden = false;
-    var rect = td.getBoundingClientRect(), width = pop.offsetWidth;
-    if (phone.matches) {                                // on a phone the window sits at the bottom of the screen (the stylesheet)
-      pop.style.left = "";
-      pop.style.top = "";
-    } else {
-      var left = rect.right + 8;
-      if (left + width > window.innerWidth - 8) { left = Math.max(8, rect.left - 8 - width); }       // no room on the right: on the left
-      pop.style.left = (left + window.pageXOffset) + "px";
-      pop.style.top = (rect.top + window.pageYOffset) + "px";
-    }
+    place(td.getBoundingClientRect());
     change.querySelector("input[name=end]").focus();
+  }
+  function openNew(start, end, td) {                  // choose an item and book the time that was picked on the calendar
+    if (current) { current.classList.remove("open"); }
+    current = null;
+    fresh.querySelector("input[name=start]").value = start;
+    fresh.querySelector("input[name=end]").value = end;
+    show("new");
+    pop.hidden = false;
+    place(td.getBoundingClientRect());
+    fresh.querySelector("select[name=item]").focus();
   }
   if (pop) {
     document.body.appendChild(pop);
-    pop.querySelector(".popclose").addEventListener("click", function (e) { e.preventDefault(); closePop(); });
+    pop.querySelectorAll(".popclose").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); closePop(); }); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closePop(); } });
     document.addEventListener("click", function (e) {   // a click anywhere else closes it
-      if (current && !pop.contains(e.target) && !(e.target.closest && e.target.closest("td.bk[data-change]"))) { closePop(); }
+      var t = e.target.closest ? e.target : e.target.parentNode;
+      if (pop.hidden || pop.contains(t) || t.closest("td.bk[data-change]") || (fresh && t.closest("td.free[data-slot]"))) { return; }
+      closePop();
     });
   }
   table.addEventListener("click", function (e) {      // a click on an entry that may be changed opens the window for it (without a script its name is a link to a page)
     var td = e.target.closest ? e.target.closest("td.bk[data-change]") : null;
     if (!td || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) { return; }
     e.preventDefault();
-    if (pop) { if (current === td) { closePop(); } else { openPop(td); } } else { window.location.href = td.getAttribute("data-change"); }
+    if (change) { if (current === td) { closePop(); } else { openPop(td); } } else { window.location.href = td.getAttribute("data-change"); }
   });
-  if (!form) { return; }
-  var from = form.querySelector("input[name=start]"), to = form.querySelector("input[name=end]");
-  var cells = {};                                     // slot ("2026-12-14T09:00") -> the free cell that is not in the past
+  if (!form && !fresh) { return; }
+
+  var from = form && form.querySelector("input[name=start]"), to = form && form.querySelector("input[name=end]");
+  var cells = {};                                     // slot ("2026-12-14T09:00") -> the free cells of that time that are not in the past (a day may have several columns)
   table.querySelectorAll("td.free[data-slot]").forEach(function (td) {
-    if (!td.classList.contains("past")) { cells[td.getAttribute("data-slot")] = td; }
+    if (!td.classList.contains("past")) { var s = td.getAttribute("data-slot"); (cells[s] = cells[s] || []).push(td); }
   });
 
   function plus(slot, minutes) {                      // wall-clock arithmetic on the text, so a change of clocks does not matter
     var m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)$/.exec(slot);
     return new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5] + minutes)).toISOString().slice(0, 16);
   }
-  function freeCell(el) { var td = el && el.closest ? el.closest("td.free") : null; return td && cells[td.getAttribute("data-slot")] === td ? td : null; }
+  function freeCell(el) { var td = el && el.closest ? el.closest("td.free") : null; return td && cells[td.getAttribute("data-slot")] ? td : null; }
 
-  var anchor = null, picked = [];
+  var anchor = null, anchorCell = null, picked = [];
   function mark(slots) {
-    picked.forEach(function (s) { cells[s].classList.remove("pick"); });
+    picked.forEach(function (s) { cells[s].forEach(function (td) { td.classList.remove("pick"); }); });
     picked = slots;
-    picked.forEach(function (s) { cells[s].classList.add("pick"); });
+    picked.forEach(function (s) { cells[s].forEach(function (td) { td.classList.add("pick"); }); });
   }
   function reach(anchorSlot, slot) {                  // the free quarters from the first to the second, stopping at a booking or at midnight
     var step = slot < anchorSlot ? -15 : 15, out = [anchorSlot], s = anchorSlot;
@@ -80,10 +103,12 @@
   function finish() {
     if (!anchor) { return; }
     var slots = picked.slice().sort(), first = slots[0], last = slots[slots.length - 1];
-    from.value = first;
-    to.value = slots.length > 1 ? plus(last, 15) : plus(first, 60);
+    var start = first, end = slots.length > 1 ? plus(last, 15) : plus(first, 60), td = anchorCell;
     anchor = null;
     mark([]);
+    if (fresh) { openNew(start, end, td); return; }
+    from.value = start;
+    to.value = end;
     from.scrollIntoView({ block: "nearest" });
     form.querySelector("input[name=note]").focus();
   }
@@ -92,7 +117,9 @@
     var td = e.button === 0 ? freeCell(e.target) : null;
     if (!td) { return; }
     e.preventDefault();                               // no text selection while dragging
+    closePop();
     anchor = td.getAttribute("data-slot");
+    anchorCell = td;
     mark([anchor]);
   });
   table.addEventListener("mouseover", function (e) {

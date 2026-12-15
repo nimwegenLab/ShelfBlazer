@@ -175,6 +175,9 @@ class Matrix(McpBase):
             r = self.post(self.bob, f"/r/{rid}/book/{made}/cancel")
             self.assertEqual(r.status_code, 404, rid)
             self.assert_clean(r, f"POST /r/{rid}/book/…/cancel")
+            r = self.post(self.bob, "/me/bookings", {"item": rid, "start": "2026-12-22T10:00", "end": "2026-12-22T11:00"})       # the list on My bookings
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"POST /me/bookings ({rid})")
             r = self.get(f"/r/{rid}/book/{made}")                                                                  # the page that changes a booking
             self.assertEqual(r.status_code, 404, rid)
             self.assert_clean(r, f"/r/{rid}/book/…")

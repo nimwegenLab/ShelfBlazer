@@ -6,10 +6,10 @@
 {% if not found %}<p class="muted">No bookings {{ 'on this day' if single else 'this week' }}.</p>{% endif %}
 <div class="calwrap"><table class="cal"><caption class="sr">My bookings, {{ week_label }}</caption>
 <thead><tr><th></th>{% for d in days %}<th scope="col"{% if d.lanes > 1 %} colspan="{{ d.lanes }}"{% endif %}{% if d.today %} class="today"{% endif %}>{% if d.url %}<a class="dayview" href="{{ d.url }}">{{ d.label }}</a>{% else %}{{ d.label }}{% endif %}</th>{% endfor %}</tr></thead>
-<tbody>{% for row in rows %}<tr{% if row.hour %} class="hour"{% endif %}>{% if row.hour %}<th class="hr" scope="row" rowspan="4">{{ row.hour }}</th>{% endif %}{% for cell in row.cells %}{% if cell.free %}<td class="free{% if cell.past %} past{% endif %}"></td>{% else %}{{ entry(cell, cell.rid) }}{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<tbody>{% for row in rows %}<tr{% if row.hour %} class="hour"{% endif %}>{% if row.hour %}<th class="hr" scope="row" rowspan="4">{{ row.hour }}</th>{% endif %}{% for cell in row.cells %}{% if cell.free %}<td class="free{% if cell.past %} past{% endif %}" data-slot="{{ cell.slot }}"></td>{% else %}{{ entry(cell, cell.rid) }}{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
 <h2>Coming up</h2>
 <p class="muted">Your bookings that have not ended yet. To book something, open it and choose Book.</p>
 {% if items %}<table class="bklist"><thead><tr><th>When</th><th>Item</th><th>Note</th><th></th></tr></thead><tbody>{% for it in items %}<tr class="item"><td>{{ it.when }}</td><td><a href="/r/{{ it.rid }}/book?week={{ it.week }}"><span class="idtag">{{ it.rid }}</span> {{ it.name }}</a></td><td>{{ it.note }}</td><td>{% if it.change %}<a class="changebtn" href="{{ it.change }}">Change</a> {% endif %}{% if it.cancel %}<form method="post" action="/r/{{ it.rid }}/book/{{ it.id }}/cancel" class="inline cancel" data-confirm="Cancel this booking?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="from" value="me"><button class="link danger">Cancel</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
 {% else %}<p>You have no bookings coming up.</p>{% endif %}
-{{ window(pop_return) }}
+{{ window(pop_return, changes, choices) }}
 <script src="/static/bookings.js" defer></script>{% endblock %}

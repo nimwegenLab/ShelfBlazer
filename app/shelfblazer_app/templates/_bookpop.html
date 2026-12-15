@@ -1,7 +1,12 @@
-{% macro window(pop_return) %}{% if pop_return %}<div id="bookpop" class="bookpop" role="dialog" aria-label="Change this booking" hidden>
-<form method="post" class="popchange"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}">
+{% macro window(pop_return, changes=True, choices=None) %}{% if pop_return and (changes or choices) %}<div id="bookpop" class="bookpop" role="dialog" aria-label="Change or make a booking" hidden>
+{% if changes %}<form method="post" class="popchange"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}">
 <label>From<input type="datetime-local" name="start" step="900" required></label>
 <label>To<input type="datetime-local" name="end" step="900" required></label>
 <div class="actions"><button class="primary">Save</button> <a class="popclose" href="#" role="button">Close</a></div></form>
 <form method="post" class="popcancel" data-confirm="Cancel this booking?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}"><button class="danger">Cancel booking</button></form>
-</div>{% endif %}{% endmacro %}
+{% endif %}{% if choices %}<form method="post" action="/me/bookings" class="popnew" hidden><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}">
+<label>Item<select name="item" required><option value="">Choose an item</option>{% for group, items in choices %}<optgroup label="{{ group }}">{% for rid, label in items %}<option value="{{ rid }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+<label>From<input type="datetime-local" name="start" step="900" required></label>
+<label>To<input type="datetime-local" name="end" step="900" required></label>
+<div class="actions"><button class="primary">Book</button> <a class="popclose" href="#" role="button">Close</a></div></form>
+{% endif %}</div>{% endif %}{% endmacro %}

@@ -109,8 +109,8 @@ def build_grid(days, found, hours, step_now, label_of, mine_uid, change_for=None
 
 def build_lane_grid(days, found, hours, step_now, hue_for, change_for=None):
     """The table of a person's own bookings over several items, which may overlap in time: ``found`` is [(record, booking)]. A day gets as
-    many columns ("lanes") as it needs to show the bookings side by side; returns (rows, lanes), the number of columns of each day. The free
-    cells are plain: there is nothing to book from this table."""
+    many columns ("lanes") as it needs to show the bookings side by side; returns (rows, lanes), the number of columns of each day. A free cell carries its
+    time, so that a click or a drag on it starts a booking."""
     first_hour, last_hour = hours
     nrows = (last_hour - first_hour) * 60 // bookings.STEP
     columns, lanes = [], []
@@ -143,7 +143,8 @@ def build_lane_grid(days, found, hours, step_now, hue_for, change_for=None):
             cells = _column(top, nrows, items, describe)
             for row in range(nrows):
                 if cells[row] is None:
-                    cells[row] = dict(free=True, past=top + row * SLOT < step_now)
+                    slot = top + row * SLOT
+                    cells[row] = dict(free=True, slot=bookings.fmt(slot), past=slot < step_now)
             columns.append(cells)
     return _rows(columns, first_hour), lanes
 
@@ -363,6 +364,27 @@ def register(app, c):
             return RedirectResponse(mine_url(monday_text(made["start"][:10]) if back["week"] else None, back["full"], made["start"][:10] if back["day"] else None), 303)
         return RedirectResponse(day_url(key, made["start"][:10], back["full"]) if back["day"] else week_url(key, monday_text(made["start"][:10]), back["full"]), 303)
 
+    @app.post("/me/bookings")
+    async def book_from_mine(request: Request):
+        """Book an item chosen on My bookings. What is refused is said on the page it comes back to (this is the small window's form)."""
+        user = c.need_user(request)
+        form = await read_form(request)
+        back = back_of(form)
+        item = str(form.get("item", "")).strip()
+        start, end = str(form.get("start", "")).strip(), str(form.get("end", "")).strip()
+        key = store.resolve(item, user["uid"])
+        try:
+            made = bookings.book(store, user, key, start, end)
+        except ValidationError as e:
+            labels = {"start": "From", "end": "To", "note": "Note"}
+            c.flash(request, "Not booked: " + "; ".join(f"{labels[k]}: {v}" if k in labels else v for k, v in e.errors.items()) + ".", "err")
+            return RedirectResponse(back_url(key, back), 303)
+        except (Conflict, ReadOnly) as e:
+            c.flash(request, f"Not booked: {e}".replace("..", "."), "err")
+            return RedirectResponse(back_url(key, back), 303)
+        c.flash(request, f"Booked {key}: {when(made)}.")
+        return RedirectResponse(mine_url(monday_text(made["start"][:10]) if back["week"] else None, back["full"], made["start"][:10] if back["day"] else None), 303)
+
     @app.get("/me/bookings", response_class=HTMLResponse)
     async def my_bookings(request: Request, week: str = "", full: str = "", day: str = ""):
         """A week (or one day) of the person's own bookings over every record they may see, each record in its own colour, and the list of
@@ -391,8 +413,15 @@ def register(app, c):
                        change=change_url(rec["id"], b["id"], me=True) if not paused and bookings.changeable(user, rec, store.schemas[rec["type"]], b, now) else "")
                   for rec, b in bookings.my_bookings(store, user, now)]
         mon, mon_day = monday.isoformat(), one.isoformat() if one else None
-        pop_return = return_of(mon, whole, mon_day, me=True) if any(link_of(rec["id"], b) for rec, b in found) else ""
-        return c.render(request, "my_bookings.html", items=coming, rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
+        changes = any(link_of(rec["id"], b) for rec, b in found)
+        choices = []                                                                      # [(type name, [(ID, "ID name")])]: what a click on the free calendar can book
+        if not paused:
+            for slug in store.ordered_slugs():
+                group = [(rec["id"], f"{rec['id']} {rec['name']}".strip()) for rec in bookings.bookable_records(store, user) if rec["type"] == slug]
+                if group:
+                    choices.append((store.schemas[slug]["name"] + "s", group))
+        pop_return = return_of(mon, whole, mon_day, me=True)
+        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), lanes=n, url=None if one else mine_url(day=d.isoformat(), full=whole)) for d, n in zip(days, lanes)],
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}",
                         prev_url=mine_url(day=(one - dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday - dt.timedelta(days=7)).isoformat(), whole),

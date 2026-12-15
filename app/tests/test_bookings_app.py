@@ -1016,7 +1016,7 @@ class Changing(ChangeBase):
         self.assertEqual(self.changeable(self.page(self.alice, "?week=2026-12-14")), {})
 
 
-class MyCalendar(Form):
+class MyBase(Form):
     """My bookings is a calendar of one's own bookings over all items, each item in its own colour, with the list of coming ones below."""
     def setUp(self):
         super().setUp()
@@ -1036,6 +1036,8 @@ class MyCalendar(Form):
     def notes(self, page):
         return [c["_text"].strip() for c in self.cells(page)]
 
+
+class MyCalendar(MyBase):
     def test_the_page_is_a_week_of_my_bookings_and_of_nobody_elses(self):
         page = self.mine()
         days, _, placed = calendar(page)
@@ -1192,3 +1194,116 @@ class Popover(ChangeBase):
         self.assertRegex(css, r"#bookpop\{[^}]*position:absolute")
         [phone] = [line for line in css.splitlines() if line.startswith("@media (max-width:640px){.calnav")]
         self.assertRegex(phone, r"#bookpop\{[^}]*position:fixed")
+
+
+class BookFromMine(MyBase):
+    """On My bookings a click on the free calendar opens a small window with the item to choose, From and To; the booking is made at /me/bookings."""
+    def pop(self, page):
+        found = re.search(r'(?s)<div id="bookpop".*?\n</div>', page)
+        return found.group(0) if found else ""
+
+    def book_from_mine(self, c, item, start, end, **extra):
+        return self.post(c, "/me/bookings", {"item": item, "start": start, "end": end, "return": "from=me&week=2026-12-14", **extra})
+
+    def test_the_window_has_a_list_of_the_items_that_can_be_booked_from_and_to(self):
+        pop = self.pop(self.mine())
+        [form] = tags(pop, "form", class_="popnew")
+        self.assertEqual(form["action"], "/me/bookings")
+        self.assertEqual([(o["value"], o["_text"]) for o in tags(pop, "option")], [("", "Choose an item"), (self.kit, f"{self.kit} Kit one"), (self.two, f"{self.two} Kit two")])
+        self.assertEqual(sorted(t["name"] for t in tags(form_html(pop, "popnew"), "input")), ["csrf_token", "end", "return", "start"])
+        self.assertIn("Book", [b["_text"] for b in tags(form_html(pop, "popnew"), "button")])
+        self.assertEqual(len({t["value"] for t in tags(pop, "input", name="csrf_token")}), 1)
+        self.assertGreater(len(tags(pop, "input", name="csrf_token")[0]["value"]), 10)
+
+    def test_the_window_is_there_in_a_week_with_no_bookings_and_for_someone_with_none(self):
+        self.assertTrue(tags(self.pop(self.mine(query="?week=2027-01-04")), "form", class_="popnew"))
+        self.assertTrue(tags(self.pop(self.mine(self.admin)), "form", class_="popnew"))                      # the administrator has no bookings of their own
+
+    def test_only_what_the_person_may_book_is_in_the_list(self):
+        hidden = self.create("root", "kit", name="Hidden kit")
+        self.store.set_archived(hidden, self.users.get("root"), True)
+        self.store.save_schema("vault", dict(KIT, name="Vault", prefix="VT", permissions={"read": "admin"}), self.root, create=True)
+        self.create("root", "vault", name="Vault one")
+        values = [o["value"] for o in tags(self.pop(self.mine(self.bob)), "option") if o["value"]]
+        self.assertEqual(values, [self.kit, self.two])
+
+    def test_where_nothing_can_be_booked_there_is_no_booking_part_in_the_window(self):
+        self.store.save_schema("kit", dict(KIT, bookable=dict(KIT["bookable"], who="admin")), self.root)
+        self.assertEqual(tags(self.pop(self.mine(self.bob)), "form", class_="popnew"), [])
+        self.assertTrue(tags(self.pop(self.mine(self.admin)), "form", class_="popnew"))
+
+    def test_the_free_cells_can_be_clicked_and_the_ones_in_the_past_cannot(self):
+        _, _, placed = calendar(self.mine())
+        free = [c for c in placed if "free" in c["class"].split()]
+        slots = {c["data-slot"] for c in free if "data-slot" in c}
+        self.assertIn("2026-12-16T10:00", slots)
+        self.assertNotIn("2026-12-14T07:00", {c["data-slot"] for c in free if "data-slot" in c and "past" not in c["class"].split()})
+        self.assertTrue(all("data-slot" in c for c in free))
+
+    def test_the_week_page_of_an_item_has_no_such_list(self):
+        self.assertEqual(tags(self.pop(self.page(self.alice, "?week=2026-12-14")), "form", class_="popnew"), [])
+
+    def test_booking_makes_the_booking_for_that_item_and_comes_back_to_the_week_of_it(self):
+        before = self.commits()
+        r = self.book_from_mine(self.alice, self.two, "2026-12-22T10:00", "2026-12-22T11:30")
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/me/bookings?week=2026-12-21"))
+        self.assertEqual(self.commits(), before + 1)
+        self.assertEqual(self.store.git("log", "-1", "--format=%s").strip(), f"{self.two}: book by {self.uid('alice')}")
+        [b] = [b for b in self.listed(rid=self.two) if b["start"] == "2026-12-22T10:00"]
+        self.assertEqual((b["by"], b["end"], b["note"]), (self.uid("alice"), "2026-12-22T11:30", ""))
+        page = self.alice.get(r.headers["location"]).text
+        self.assertIn("Booked", page)
+        self.assertIn(f"{self.two} Kit two", " ".join(self.notes(page)))
+
+    def test_the_whole_day_and_the_day_view_are_kept(self):
+        r = self.book_from_mine(self.alice, self.kit, "2026-12-22T10:00", "2026-12-22T11:00", **{"return": "from=me&week=2026-12-14&full=1"})
+        self.assertEqual(r.headers["location"], "/me/bookings?week=2026-12-21&full=1")
+        r = self.book_from_mine(self.alice, self.kit, "2026-12-23T10:00", "2026-12-23T11:00", **{"return": "from=me&week=2026-12-14&day=2026-12-15"})
+        self.assertEqual(r.headers["location"], "/me/bookings?day=2026-12-23")
+
+    def test_what_the_rules_refuse_is_said_on_the_page_it_comes_back_to_and_nothing_is_saved(self):
+        for item, start, end, words in ((self.kit, "2026-12-13T10:00", "2026-12-13T11:00", "From: that time has passed"),
+                                        (self.kit, "2026-12-22T10:10", "2026-12-22T11:00", "From:"),
+                                        (self.kit, "2026-12-22T10:00", "2026-12-22T09:00", "To: the end must be after the start"),
+                                        (self.kit, "2026-12-16T10:30", "2026-12-16T11:30", "booked by Bob")):
+            before = self.commits()
+            r = self.book_from_mine(self.alice, item, start, end)
+            self.assertEqual((r.status_code, r.headers["location"]), (303, "/me/bookings?week=2026-12-14"), (start, end))
+            self.assertIn(words, self.alice.get(r.headers["location"]).text)
+            self.assertEqual(self.commits(), before)
+
+    def test_what_the_person_may_not_book_is_refused_and_what_they_may_not_see_is_missing(self):
+        hidden = self.create("root", "kit", name="Hidden kit")
+        self.store.set_archived(hidden, self.users.get("root"), True)
+        before = self.commits()
+        for item in (hidden, "KT-99", ""):
+            self.assertEqual(self.book_from_mine(self.bob, item, "2026-12-22T10:00", "2026-12-22T11:00").status_code, 404, item)
+        self.assertEqual(self.commits(), before)
+        self.store.save_schema("kit", dict(KIT, bookable=dict(KIT["bookable"], who="admin")), self.root)
+        before = self.commits()
+        self.assertEqual(self.book_from_mine(self.bob, self.kit, "2026-12-22T10:00", "2026-12-22T11:00").status_code, 403)
+        self.assertEqual(self.commits(), before)
+
+    def test_it_needs_a_sign_in_and_a_token(self):
+        self.assertEqual(self.post(self.client(), "/me/bookings", {"item": self.kit}, anon=True).status_code, 303)
+        r = self.alice.post("/me/bookings", data={"item": self.kit, "start": "2026-12-22T10:00", "end": "2026-12-22T11:00"})
+        self.assertIn(r.status_code, (400, 403))
+
+    def test_during_read_only_maintenance_only_administrators_book(self):
+        self.store.read_only = lambda: {"message": "upgrade"}
+        before = self.commits()
+        r = self.book_from_mine(self.alice, self.kit, "2026-12-22T10:00", "2026-12-22T11:00")
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.commits(), before)
+        self.assertEqual(self.book_from_mine(self.admin, self.kit, "2026-12-22T10:00", "2026-12-22T11:00").status_code, 303)
+
+    def test_the_script_opens_the_booking_part_from_a_click_or_a_drag_on_the_free_calendar(self):
+        js = self.alice.get("/static/bookings.js").text
+        for needle in ("popnew", "data-slot", "select[name=item]"):
+            self.assertIn(needle, js)
+
+
+def form_html(html, cls):
+    """The text of the form with this class inside a piece of page."""
+    found = re.search(rf'(?s)<form[^>]*class="[^"]*\b{cls}\b[^"]*".*?</form>', html)
+    return found.group(0) if found else ""

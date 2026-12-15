@@ -103,7 +103,7 @@
 
 {% if booking %}<h2 class="part" id="p-book">Book something</h2>
 <h3 id="booking">Booking</h3>
-<p>You can book items of these types: {{ booking|join(', ') }}. Open one and choose <strong>Book</strong>. <strong>My bookings</strong> in the sidebar is a calendar of your own bookings on all items, each item in its own colour; below it is the list of your bookings that are still to come. Click an entry there to change or cancel it.</p>
+<p>You can book items of these types: {{ booking|join(', ') }}. Open one and choose <strong>Book</strong>. <strong>My bookings</strong> in the sidebar is a calendar of your own bookings on all items, each item in its own colour; below it is the list of your bookings that are still to come. Click an entry there to change or cancel it. To book from there, click a free time on the calendar (or drag over several) and choose the item in the small window.</p>
 <ul>
 <li><strong>The week</strong> has a row for every 15 minutes and a column for every day. The person who has a time is named in the cell; yours say <em>You</em>. The arrows and <em>Today</em> change the week, and <em>Show the whole day</em> adds the night.</li>
 <li><strong>To book,</strong> fill in <em>From</em> and <em>To</em> (in steps of 15 minutes) and press <strong>Book</strong>. A booking can run over midnight and over several days, up to the longest time the type allows. Your own bookings that touch, one ending where the next begins, count as one, so booking twice in a row does not get round the longest time; leave a gap if others should have a turn. It cannot start in the past, or further ahead than the type allows; the form says how long and how far.</li>
