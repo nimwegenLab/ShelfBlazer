@@ -4,6 +4,7 @@
 (function () {
   var table = document.querySelector("table.cal"), form = document.querySelector("form.bookform");
   if (!table) { return; }
+  var lastPick = 0;                                   // when a pick on the calendar last ended (see the click that follows it)
   var pop = document.getElementById("bookpop"), current = null;     // the small window, next to the entry or the free time
   var change = pop && pop.querySelector("form.popchange"), cancel = pop && pop.querySelector("form.popcancel"), fresh = pop && pop.querySelector("form.popnew");
   var phone = window.matchMedia ? window.matchMedia("(max-width: 640px)") : { matches: false };
@@ -62,6 +63,7 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closePop(); } });
     document.addEventListener("click", function (e) {   // a click anywhere else closes it
       var t = e.target.closest ? e.target : e.target.parentNode;
+      if (Date.now() - lastPick < 400) { return; }      // after a drag the click goes to the table, not to a free quarter: it is not a click elsewhere
       if (pop.hidden || pop.contains(t) || t.closest("td.bk[data-change]") || (fresh && t.closest("td.free[data-slot]"))) { return; }
       closePop();
     });
@@ -107,6 +109,7 @@
     var start = first, end = slots.length > 1 ? plus(last, 15) : plus(first, 60), td = anchorCell;
     anchor = null;
     mark([]);
+    lastPick = Date.now();
     if (fresh) { openNew(start, end, td); return; }
     from.value = start;
     to.value = end;
