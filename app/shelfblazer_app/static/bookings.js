@@ -124,11 +124,14 @@
     picked = slots;
     picked.forEach(function (s) { cells[s].forEach(function (td) { td.classList.add("pick"); }); });
   }
-  function reach(anchorSlot, slot) {                  // the free quarters from the first to the second, stopping at a booking or at midnight
-    var step = slot < anchorSlot ? -15 : 15, out = [anchorSlot], s = anchorSlot;
+  var firstHour = +(table.getAttribute("data-first") || 0), lastHour = +(table.getAttribute("data-last") || 24);   // the hours the table shows
+  function hidden(slot) { var h = +slot.slice(11, 13); return h < firstHour || h >= lastHour; }
+  function reach(anchorSlot, slot) {                  // the free quarters from the first to the second, over several days if need be,
+    var step = slot < anchorSlot ? -15 : 15, out = [anchorSlot], s = anchorSlot;       // stopping at a booking (or the past)
     while (s !== slot) {
       s = plus(s, step);
-      if (!cells[s] || s.slice(0, 10) !== anchorSlot.slice(0, 10)) { break; }
+      if (hidden(s)) { continue; }                    // the hours that are not shown (night): nothing to see; the server and the question say if something is there
+      if (!cells[s]) { break; }
       out.push(s);
     }
     return out;
@@ -158,7 +161,7 @@
   });
   table.addEventListener("mouseover", function (e) {
     var td = anchor ? freeCell(e.target) : null;
-    if (td && td.getAttribute("data-slot").slice(0, 10) === anchor.slice(0, 10)) { mark(reach(anchor, td.getAttribute("data-slot"))); }     // a drag stays in its day
+    if (td) { mark(reach(anchor, td.getAttribute("data-slot"))); }
   });
   document.addEventListener("mouseup", finish);
   document.addEventListener("keydown", function (e) {

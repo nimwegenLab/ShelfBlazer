@@ -4,7 +4,7 @@
 {% if outside %}<p class="muted small">{{ outside }} booking{{ '' if outside == 1 else 's' }} outside {{ working }}. <a href="{{ toggle_url }}">Show the whole day</a></p>{% endif %}
 {% if legend %}<ul class="legendlist">{% for l in legend %}<li class="legend" data-hue="{{ l.hue }}"><a class="legendlink" href="{{ l.url }}"><span class="swatch" aria-hidden="true"></span>{{ l.rid }} {{ l.name }}</a></li>{% endfor %}</ul>{% endif %}
 {% if not found %}<p class="muted">No bookings {{ 'on this day' if single else 'this week' }}.</p>{% endif %}
-<div class="calwrap"><table class="cal"><caption class="sr">My bookings, {{ week_label }}</caption>
+<div class="calwrap"><table class="cal" data-first="{{ first_hour }}" data-last="{{ last_hour }}"><caption class="sr">My bookings, {{ week_label }}</caption>
 <thead><tr><th></th>{% for d in days %}<th scope="col"{% if d.lanes > 1 %} colspan="{{ d.lanes }}"{% endif %}{% if d.today %} class="today"{% endif %}>{% if d.url %}<a class="dayview" href="{{ d.url }}">{{ d.label }}</a>{% else %}{{ d.label }}{% endif %}</th>{% endfor %}</tr></thead>
 <tbody data-hue="{{ my_hue }}">{% for row in rows %}<tr{% if row.hour %} class="hour"{% endif %}>{% if row.hour %}<th class="hr" scope="row" rowspan="4">{{ row.hour }}</th>{% endif %}{% for cell in row.cells %}{% if cell.free %}<td class="free{% if cell.past %} past{% endif %}" data-slot="{{ cell.slot }}"></td>{% else %}{{ entry(cell, cell.rid) }}{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
 <h2>Coming up</h2>

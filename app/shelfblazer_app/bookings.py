@@ -230,7 +230,7 @@ def register(app, c):
         changes = any(it["change"] for it in items)
         create = dict(action=f"/r/{rid}/book", item=rid, full=full, day=one.isoformat() if one else "") if can_book else None          # the small window can book this item
         errors = errors or {}
-        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=colour(user["uid"]), people=people, schema=schema, rows=rows, items=items, full=full,
+        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=colour(user["uid"]), people=people, first_hour=hours[0], last_hour=hours[1], schema=schema, rows=rows, items=items, full=full,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
                         monday=monday.isoformat(), single=bool(one), day=one.isoformat() if one else "",
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
@@ -445,7 +445,7 @@ def register(app, c):
                 if group:
                     choices.append((store.schemas[slug]["name"] + "s", group))
         pop_return = return_of(mon, whole, mon_day, me=True)
-        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, my_hue=person_hue(c.users, user["uid"]), rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
+        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, my_hue=person_hue(c.users, user["uid"]), first_hour=hours[0], last_hour=hours[1], rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), lanes=n, url=None if one else mine_url(day=d.isoformat(), full=whole)) for d, n in zip(days, lanes)],
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}",
                         prev_url=mine_url(day=(one - dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday - dt.timedelta(days=7)).isoformat(), whole),

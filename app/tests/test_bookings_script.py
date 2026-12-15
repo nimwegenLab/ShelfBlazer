@@ -143,5 +143,50 @@ class Overlap(unittest.TestCase):
         self.assertEqual((s["shown"], s["disabled"]), (False, False))
 
 
+# a drag over two days, as the page shows only 09:00 to 10:45 of each: what lies between (11:00 to 08:45) is not on the page
+MANY = "{fresh: true, item: true, days: 2, shown: [9, 11]}"
+
+
+def across(first, first_day, last, last_day, middle=""):
+    a = "p.cells" if first_day == 15 else "p.cells2"
+    b = "p.cells" if last_day == 15 else "p.cells2"
+    return f'fire({a}["{first}"], "mousedown");{middle}fire({b}["{last}"], "mouseover");fire({b}["{last}"], "mouseup");fire(p.tbody, "click");'
+
+
+@unittest.skipUnless(os.path.exists(JSC), "JavaScriptCore is not here")
+class ManyDays(unittest.TestCase):
+    def test_a_drag_into_the_next_day_picks_from_the_first_quarter_to_the_last_across_the_hours_that_are_not_shown(self):
+        s = run(MANY, across("10:30", 15, "09:30", 16) + state())
+        self.assertEqual((s["open"], s["start"], s["end"]), (True, "2026-12-15T10:30", "2026-12-16T09:45"))
+
+    def test_the_quarters_on_both_days_are_marked_while_dragging(self):
+        s = run(MANY, 'fire(p.cells["10:30"], "mousedown"); fire(p.cells2["09:15"], "mouseover");'
+                'print(JSON.stringify({one: Object.keys(p.cells).filter(function (t) { return p.cells[t].classList.contains("pick"); }),'
+                ' two: Object.keys(p.cells2).filter(function (t) { return p.cells2[t].classList.contains("pick"); })}));')
+        self.assertEqual(s, {"one": ["10:30", "10:45"], "two": ["09:00", "09:15"]})
+
+    def test_a_drag_backwards_into_the_day_before_is_the_same_time(self):
+        s = run(MANY, across("09:30", 16, "10:30", 15) + state())
+        self.assertEqual((s["open"], s["start"], s["end"]), (True, "2026-12-15T10:30", "2026-12-16T09:45"))
+
+    def test_a_booking_in_the_way_stops_the_pick_before_it(self):
+        s = run("{fresh: true, item: true, days: 2, shown: [9, 11], booked2: [\"09:00\"]}", across("10:30", 15, "09:30", 16) + state())
+        self.assertEqual((s["open"], s["start"], s["end"]), (True, "2026-12-15T10:30", "2026-12-15T11:00"))
+
+    def test_the_drag_stays_a_single_click_for_one_hour_and_inside_a_day_as_before(self):
+        s = run(MANY, drag("09:00", "09:00") + state())
+        self.assertEqual((s["start"], s["end"]), ("2026-12-15T09:00", "2026-12-15T10:00"))
+        s = run(MANY, drag("09:00", "09:30", middle=("09:15",)) + state())
+        self.assertEqual((s["start"], s["end"]), ("2026-12-15T09:00", "2026-12-15T09:45"))
+
+    def test_the_form_under_the_calendar_gets_both_days(self):
+        s = run("{form: true, days: 2, shown: [9, 11]}", across("10:30", 15, "09:15", 16) + 'print(JSON.stringify({start: field(p.form, "start"), end: field(p.form, "end")}));')
+        self.assertEqual(s, {"start": "2026-12-15T10:30", "end": "2026-12-16T09:30"})
+
+    def test_the_question_about_what_is_in_the_way_gets_the_two_days(self):
+        s = run(MANY, across("10:30", 15, "09:30", 16) + 'p.picker.value = "KT-1"; fire(p.picker, "change");' + warning())
+        self.assertEqual(s["asked"], ["/me/bookings/check?item=KT-1&start=2026-12-15T10%3A30&end=2026-12-16T09%3A45"])
+
+
 if __name__ == "__main__":
     unittest.main()

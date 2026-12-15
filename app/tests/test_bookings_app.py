@@ -1503,3 +1503,20 @@ class Overlap(MyBase):
     def pop_of(self, page):
         found = re.search(r'(?s)<div id="bookpop".*?\n</div>', page)
         return found.group(0) if found else ""
+
+
+class HoursShown(MyBase):
+    """The script lets a drag go over the hours that are not shown, so the table says which hours it shows."""
+    def hours(self, page):
+        [t] = tags(page, "table", class_="cal")
+        return t.get("data-first"), t.get("data-last")
+
+    def test_the_week_the_day_and_the_whole_day_of_an_item(self):
+        self.assertEqual(self.hours(self.page(self.alice, "?week=2026-12-14")), ("7", "20"))
+        self.assertEqual(self.hours(self.page(self.alice, "?day=2026-12-15")), ("7", "20"))
+        self.assertEqual(self.hours(self.page(self.alice, "?week=2026-12-14&full=1")), ("0", "24"))
+
+    def test_my_bookings_too(self):
+        self.assertEqual(self.hours(self.mine()), ("7", "20"))
+        self.assertEqual(self.hours(self.mine(query="?full=1")), ("0", "24"))
+        self.assertEqual(self.hours(self.mine(query="?day=2026-12-15")), ("7", "20"))

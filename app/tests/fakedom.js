@@ -80,11 +80,17 @@ function fire(target, type, props) {
 }
 function td(cls, attrs) { return new El("td", Object.assign({ "class": cls }, attrs)); }
 // A table with one column of free quarters from 09:00 and, optionally, a booking, plus the small window as the page has it.
+// With opts.shown = [9, 11] the table shows only 09:00 to 10:45 of each day (as the page shows only the working hours), and with opts.days = 2 it has a
+// second day, 2026-12-16, in p.cells2.
 function page(opts) {
-  var table = body.add(new El("table", { "class": "cal" })), tbody = table.add(new El("tbody")), cells = {};
-  ["09:00", "09:15", "09:30", "09:45", "10:00", "10:15"].forEach(function (t) {
+  var tattrs = { "class": "cal" };
+  if (opts.shown) { tattrs["data-first"] = String(opts.shown[0]); tattrs["data-last"] = String(opts.shown[1]); }
+  var table = body.add(new El("table", tattrs)), tbody = table.add(new El("tbody")), cells = {}, cells2 = {};
+  var times = opts.shown ? ["09:00", "09:15", "09:30", "09:45", "10:00", "10:15", "10:30", "10:45"] : ["09:00", "09:15", "09:30", "09:45", "10:00", "10:15"];
+  times.forEach(function (t) {
     var row = tbody.add(new El("tr"));
     cells[t] = row.add(td("free", { "data-slot": "2026-12-15T" + t }));
+    if (opts.days === 2 && (opts.booked2 || []).indexOf(t) < 0) { cells2[t] = row.add(td("free", { "data-slot": "2026-12-16T" + t })); }   // a booked quarter has no free cell
   });
   var entry = tbody.add(new El("tr")).add(td("bk mine", { "data-change": "/r/KT-1/book/abc?week=2026-12-14", "data-rid": "KT-1", "data-id": "abc",
                                                           "data-start": "2026-12-15T11:00", "data-end": "2026-12-15T12:00" }));
@@ -104,7 +110,7 @@ function page(opts) {
   change.add(new El("a", { "class": "popclose" }));
   var form = null;
   if (opts.form) { form = body.add(new El("form", { "class": "bookform" })); ["start", "end", "note"].forEach(function (n) { form.add(new El("input", { name: n })); }); }
-  return { table: table, tbody: tbody, cells: cells, entry: entry, pop: pop, change: change, cancel: cancel, fresh: fresh, form: form,
+  return { table: table, tbody: tbody, cells: cells, cells2: cells2, entry: entry, pop: pop, change: change, cancel: cancel, fresh: fresh, form: form,
            warn: fresh && fresh.querySelector(".popwarn"), book: fresh && fresh.querySelector("button.primary"), picker: fresh && fresh.querySelector("select[name=item]") };
 }
 function field(form, name) { return form.querySelector("input[name=" + name + "]").value; }
