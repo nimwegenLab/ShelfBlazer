@@ -19,7 +19,7 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ### Changed
 - **Change a booking:** click your own entry on the calendar: a small window beside it has *From*, *To* and a cancel button (**Change** in the lists opens a page that also has the note). The same rules as a new booking; a booking that has begun keeps its start.
-- **My bookings is a calendar** of your own bookings on all items, each item in its own colour, with the list of coming bookings below it. Click a free time on it (or drag over several) to book: a small window asks which item. In the list of a bookable type, an item now opens its calendar (the **Details** tab is next to it); search, scan and ID links still open the details.
+- **My bookings is a calendar** of your own bookings on all items, each item in its own colour, with the list of coming bookings below it. Click a free time on it (or drag over several) to book: a small window asks which item, the time and a note. The same window books from the calendar of an item, and what is picked has the colour of the person who picks. In the list of a bookable type, an item now opens its calendar (the **Details** tab is next to it); search, scan and ID links still open the details.
 - `rename-prefix` also moves the bookings of the renamed records (the preview counts them). `move-to-personal` refuses a record that has bookings.
 - **Types page, *Who may do what*:** the choices have shorter names ("Its creator and administrators" instead of a whole sentence) so they are not cut off on a phone; what each one means is written under it. The rules themselves are unchanged.
 

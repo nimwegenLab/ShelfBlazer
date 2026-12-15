@@ -50,10 +50,11 @@
     current = null;
     fresh.querySelector("input[name=start]").value = start;
     fresh.querySelector("input[name=end]").value = end;
+    fresh.querySelector("input[name=note]").value = "";
     show("new");
     pop.hidden = false;
     place(td.getBoundingClientRect());
-    fresh.querySelector("select[name=item]").focus();
+    (fresh.querySelector("select[name=item]") || fresh.querySelector("input[name=note]")).focus();
   }
   if (pop) {
     document.body.appendChild(pop);

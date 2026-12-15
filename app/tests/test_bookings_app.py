@@ -7,6 +7,7 @@ from html.parser import HTMLParser
 from unittest import mock
 
 from shelfblazer import bookings
+from shelfblazer_app.views import hue_of
 from test_app import Base, STRAIN, tags
 
 NOW = dt.datetime(2026, 12, 14, 9, 7)
@@ -316,12 +317,12 @@ class Form(Week):
 class Booking(Form):
     def test_the_form_has_two_date_times_a_note_and_a_button_and_starts_at_the_next_hour(self):
         page = self.page()
-        [start] = tags(page, "input", name="start")
-        [end] = tags(page, "input", name="end")
+        [start] = tags(form_html(page, "bookform"), "input", name="start")
+        [end] = tags(form_html(page, "bookform"), "input", name="end")
         self.assertEqual((start["type"], start["step"], start["value"]), ("datetime-local", "900", "2026-12-14T10:00"))
         self.assertEqual((end["type"], end["step"], end["value"]), ("datetime-local", "900", "2026-12-14T11:00"))
-        self.assertEqual(len(tags(page, "input", name="note")), 1)
-        self.assertEqual([b["_text"] for b in tags(page, "button", class_="primary")], ["Book"])
+        self.assertEqual(len(tags(form_html(page, "bookform"), "input", name="note")), 1)
+        self.assertEqual([b["_text"] for b in tags(form_html(page, "bookform"), "button", class_="primary")], ["Book"])
         self.assertTrue(tags(page, "input", name="csrf_token"))
         self.assertEqual(tags(page, "form", action=f"/r/{self.kit}/book", method="post")[0]["class"].split()[0], "edit")
 
@@ -351,9 +352,9 @@ class Booking(Form):
         self.assertIn("already booked by Alice A", r.text)
         self.assertEqual(self.commits(), before)
         self.assertEqual(len(self.listed()), 1)
-        [start] = tags(r.text, "input", name="start")
+        [start] = tags(form_html(r.text, "bookform"), "input", name="start")
         self.assertEqual(start["value"], "2026-12-15T10:30")                                   # what was typed stays
-        self.assertEqual(tags(r.text, "input", name="note")[0]["value"], "mine please")
+        self.assertEqual(tags(form_html(r.text, "bookform"), "input", name="note")[0]["value"], "mine please")
 
     def test_two_browsers_cannot_get_the_same_time(self):
         a, b = self.client("alice"), self.client("bob")
@@ -771,13 +772,13 @@ class DayView(Form):
 
     def test_booking_and_cancelling_from_the_day_view_stay_in_it(self):
         page = self.day()
-        self.assertEqual([t["value"] for t in tags(page, "input", name="day")], ["2026-12-16"])
+        self.assertEqual([t["value"] for t in tags(form_html(page, "bookform"), "input", name="day")], ["2026-12-16"])
         self.assertEqual(tags(self.page(), "input", name="day"), [])                                                     # the week has none
         r = self.submit(self.alice, "2026-12-15T10:00", "2026-12-15T11:00", day="2026-12-16")
         self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15")
         [b] = self.listed()
         page = self.day("2026-12-15")
-        self.assertEqual([t["value"] for t in tags(page, "input", name="day") if t.get("type") == "hidden"].count("2026-12-15"), 2)       # the form and the cancel button
+        self.assertEqual([t["value"] for t in tags(page, "input", name="day") if t.get("type") == "hidden"].count("2026-12-15"), 3)       # the form, the small window and the cancel button
         r = self.post(self.alice, f"/r/{self.kit}/book/{b['id']}/cancel", {"day": "2026-12-15", "full": "1"})
         self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15&full=1")
 
@@ -810,7 +811,7 @@ class Script(Week):
 
     def test_without_the_script_the_form_is_all_there_is_to_do(self):
         page = self.page()
-        [start] = tags(page, "input", name="start")
+        [start] = tags(form_html(page, "bookform"), "input", name="start")
         self.assertIn("required", start)                                                                                  # a plain form, no script needed
         free = [c for c in calendar(page)[2] if "free" in c["class"].split() and "past" not in c["class"].split()]
         self.assertTrue(free and all(c["data-slot"] for c in free))
@@ -1120,12 +1121,38 @@ class Popover(ChangeBase):
     def test_the_week_has_one_small_window_with_from_to_save_and_cancel(self):
         pop = self.pop(self.page(self.alice, "?week=2026-12-14"))
         self.assertIn("hidden", re.match(r"<div[^>]*>", pop).group(0))
-        self.assertEqual(sorted(t["name"] for t in tags(pop, "input")), sorted(["csrf_token", "return", "start", "end", "csrf_token", "return"]))
-        self.assertEqual([b["_text"] for b in tags(pop, "button")], ["Save", "Cancel booking"])
+        mine = form_html(pop, "popchange") + form_html(pop, "popcancel")                      # the part that changes a booking
+        self.assertEqual(sorted(t["name"] for t in tags(mine, "input")), sorted(["csrf_token", "return", "start", "end", "csrf_token", "return"]))
+        self.assertEqual([b["_text"] for b in tags(mine, "button")], ["Save", "Cancel booking"])
         [cancel] = tags(pop, "form", class_="popcancel")
         self.assertEqual(cancel["data-confirm"], "Cancel this booking?")
-        self.assertEqual([t["type"] for t in tags(pop, "input", name="start")], ["datetime-local"])
-        self.assertEqual(tags(pop, "input", name="note"), [])
+        self.assertEqual([t["type"] for t in tags(form_html(pop, "popchange"), "input", name="start")], ["datetime-local"])
+        self.assertEqual(tags(mine, "input", name="note"), [])
+
+    def test_the_window_has_a_part_to_book_with_from_to_and_a_note(self):
+        pop = self.pop(self.page(self.alice, "?week=2026-12-14"))
+        [form] = tags(pop, "form", class_="popnew")
+        self.assertEqual((form["action"], form["method"]), (f"/r/{self.kit}/book", "post"))
+        part = form_html(pop, "popnew")
+        self.assertEqual(sorted(t["name"] for t in tags(part, "input")), ["csrf_token", "end", "note", "start"])
+        self.assertEqual([b["_text"] for b in tags(part, "button")], ["Book"])
+        self.assertEqual(tags(part, "select"), [])                                                       # the item is the page's
+        self.assertEqual(tags(part, "input", name="note")[0]["maxlength"], "200")
+
+    def test_the_booking_part_keeps_the_view_it_is_opened_in(self):
+        self.assertEqual([t["name"] for t in tags(form_html(self.pop(self.page(self.alice, "?week=2026-12-14&full=1")), "popnew"), "input", type="hidden")], ["csrf_token", "full"])
+        self.assertEqual([t["name"] for t in tags(form_html(self.pop(self.page(self.alice, "?day=2026-12-15")), "popnew"), "input", type="hidden")], ["csrf_token", "day"])
+
+    def test_the_booking_part_sent_as_the_script_sends_it_books_and_comes_back_to_the_week(self):
+        part = form_html(self.pop(self.page(self.alice, "?week=2026-12-14")), "popnew")
+        token = tags(part, "input", name="csrf_token")[0]["value"]
+        self.assertGreater(len(token), 10)
+        r = self.alice.post(f"/r/{self.kit}/book", data={"csrf_token": token, "start": "2026-12-22T10:00", "end": "2026-12-22T11:00", "note": "from the window"})
+        self.assertEqual((r.status_code, r.headers["location"]), (303, f"/r/{self.kit}/book?week=2026-12-21"))
+        self.assertEqual([b["note"] for b in self.listed() if b["start"] == "2026-12-22T10:00"], ["from the window"])
+        r = self.alice.post(f"/r/{self.kit}/book", data={"csrf_token": token, "start": "2026-12-15T10:30", "end": "2026-12-15T11:30", "note": "taken"})
+        self.assertEqual(r.status_code, 409)                                                                # what is refused shows on the page, with what was typed
+        self.assertEqual(tags(r.text, "input", name="note")[0]["value"], "taken")
 
     def test_the_forms_of_the_window_carry_a_real_token_and_work_when_sent_as_they_are(self):
         """What the script does is fill in the action, From and To; the token and the view come from the page. Sent like that they must be accepted."""
@@ -1150,10 +1177,18 @@ class Popover(ChangeBase):
         mine = self.alice.get("/me/bookings").text
         self.assertEqual({t["value"] for t in tags(self.pop(mine), "input", name="return")}, {"from=me&week=2026-12-14"})
 
-    def test_there_is_no_window_where_nothing_can_be_changed(self):
-        self.assertEqual(self.pop(self.page(self.alice, "?week=2026-12-21")), "")
+    def test_a_week_with_nothing_to_change_has_only_the_part_that_books(self):
+        pop = self.pop(self.page(self.alice, "?week=2026-12-21"))
+        self.assertEqual(tags(pop, "form", class_="popchange"), [])
+        self.assertTrue(tags(pop, "form", class_="popnew"))
+
+    def test_there_is_no_window_where_nothing_can_be_changed_or_booked(self):
         self.store.read_only = lambda: {"message": "upgrade"}
         self.assertEqual(self.pop(self.page(self.alice, "?week=2026-12-14")), "")
+        self.store.read_only = lambda: None
+        self.store.save_schema("kit", dict(KIT, bookable=dict(KIT["bookable"], who="admin")), self.root)
+        self.assertEqual(self.pop(self.page(self.bob, "?week=2026-12-21")), "")
+        self.assertTrue(tags(self.pop(self.page(self.admin, "?week=2026-12-21")), "form", class_="popnew"))
 
     def test_an_entry_carries_what_the_window_shows(self):
         cell = next(c for c in self.cells(self.page(self.alice, "?week=2026-12-14")) if c.get("data-id") == self.mine["id"])
@@ -1210,7 +1245,7 @@ class BookFromMine(MyBase):
         [form] = tags(pop, "form", class_="popnew")
         self.assertEqual(form["action"], "/me/bookings")
         self.assertEqual([(o["value"], o["_text"]) for o in tags(pop, "option")], [("", "Choose an item"), (self.kit, f"{self.kit} Kit one"), (self.two, f"{self.two} Kit two")])
-        self.assertEqual(sorted(t["name"] for t in tags(form_html(pop, "popnew"), "input")), ["csrf_token", "end", "return", "start"])
+        self.assertEqual(sorted(t["name"] for t in tags(form_html(pop, "popnew"), "input")), ["csrf_token", "end", "note", "return", "start"])
         self.assertIn("Book", [b["_text"] for b in tags(form_html(pop, "popnew"), "button")])
         self.assertEqual(len({t["value"] for t in tags(pop, "input", name="csrf_token")}), 1)
         self.assertGreater(len(tags(pop, "input", name="csrf_token")[0]["value"]), 10)
@@ -1240,8 +1275,18 @@ class BookFromMine(MyBase):
         self.assertNotIn("2026-12-14T07:00", {c["data-slot"] for c in free if "data-slot" in c and "past" not in c["class"].split()})
         self.assertTrue(all("data-slot" in c for c in free))
 
-    def test_the_week_page_of_an_item_has_no_such_list(self):
-        self.assertEqual(tags(self.pop(self.page(self.alice, "?week=2026-12-14")), "form", class_="popnew"), [])
+    def test_the_part_on_the_page_of_an_item_has_no_such_list(self):
+        self.assertEqual(tags(form_html(self.pop(self.page(self.alice, "?week=2026-12-14")), "popnew"), "select"), [])
+
+    def test_the_window_has_a_note_and_it_is_saved_with_the_booking(self):
+        part = form_html(self.pop(self.mine()), "popnew")
+        self.assertEqual(tags(part, "input", name="note")[0]["maxlength"], "200")
+        self.book_from_mine(self.alice, self.two, "2026-12-22T10:00", "2026-12-22T11:00", note="  a   note  ")
+        self.assertEqual([b["note"] for b in self.listed(rid=self.two) if b["start"] == "2026-12-22T10:00"], ["a note"])
+        before = self.commits()
+        r = self.book_from_mine(self.alice, self.two, "2026-12-23T10:00", "2026-12-23T11:00", note="x" * 201)
+        self.assertIn("Note: the note can be 200 characters at most", self.alice.get(r.headers["location"]).text)
+        self.assertEqual(self.commits(), before)
 
     def test_booking_makes_the_booking_for_that_item_and_comes_back_to_the_week_of_it(self):
         before = self.commits()
@@ -1307,3 +1352,25 @@ def form_html(html, cls):
     """The text of the form with this class inside a piece of page."""
     found = re.search(rf'(?s)<form[^>]*class="[^"]*\b{cls}\b[^"]*".*?</form>', html)
     return found.group(0) if found else ""
+
+
+class PickColour(MyBase):
+    """What is picked on the calendar has the colour of the person who picks: the same as their own entries."""
+    def body_hue(self, page):
+        found = re.search(r'<tbody[^>]*data-hue="(\d+)"', page)
+        return found.group(1) if found else None
+
+    def test_the_free_part_of_the_calendar_has_the_colour_of_the_person_on_the_page_of_an_item(self):
+        for who, name in ((self.alice, "alice"), (self.bob, "bob")):
+            page = self.page(who, "?week=2026-12-14")
+            self.assertEqual(self.body_hue(page), str(hue_of(self.uid(name))), name)
+        mine = next(c for c in self.cells(self.page(self.alice, "?week=2026-12-14")) if c["_text"].startswith("You"))
+        self.assertEqual(mine["data-hue"], self.body_hue(self.page(self.alice, "?week=2026-12-14")))
+
+    def test_and_on_my_bookings(self):
+        self.assertEqual(self.body_hue(self.mine()), str(hue_of(self.uid("alice"))))
+        self.assertEqual(self.body_hue(self.mine(self.bob)), str(hue_of(self.uid("bob"))))
+
+    def test_what_is_picked_takes_the_colour_of_the_calendar_it_is_in(self):
+        css = self.alice.get("/static/style.css").text
+        self.assertRegex(css, r"td\.free\.pick\{[^}]*background:var\(--c-soft\)[^}]*outline:1px solid var\(--c\)")

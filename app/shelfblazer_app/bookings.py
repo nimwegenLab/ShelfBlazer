@@ -223,9 +223,11 @@ def register(app, c):
         start, end = default_times(now)
         items = [dict(b, who="You" if b["by"] == user["uid"] else c.display(b["by"]), when=when(b), cancel=not paused and bookings.cancellable(user, b, now), change=link_of(b))
                  for b in found]
-        pop_return = return_of(monday.isoformat(), full, one.isoformat() if one else None) if any(it["change"] for it in items) else ""
+        pop_return = return_of(monday.isoformat(), full, one.isoformat() if one else None)
+        changes = any(it["change"] for it in items)
+        create = dict(action=f"/r/{rid}/book", full=full, day=one.isoformat() if one else "") if can_book else None          # the small window can book this item
         errors = errors or {}
-        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, schema=schema, rows=rows, items=items, full=full,
+        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=hue_of(user["uid"]), schema=schema, rows=rows, items=items, full=full,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
                         monday=monday.isoformat(), single=bool(one), day=one.isoformat() if one else "",
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
@@ -374,7 +376,7 @@ def register(app, c):
         start, end = str(form.get("start", "")).strip(), str(form.get("end", "")).strip()
         key = store.resolve(item, user["uid"])
         try:
-            made = bookings.book(store, user, key, start, end)
+            made = bookings.book(store, user, key, start, end, note=str(form.get("note", "")))
         except ValidationError as e:
             labels = {"start": "From", "end": "To", "note": "Note"}
             c.flash(request, "Not booked: " + "; ".join(f"{labels[k]}: {v}" if k in labels else v for k, v in e.errors.items()) + ".", "err")
@@ -421,7 +423,7 @@ def register(app, c):
                 if group:
                     choices.append((store.schemas[slug]["name"] + "s", group))
         pop_return = return_of(mon, whole, mon_day, me=True)
-        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
+        return c.render(request, "my_bookings.html", items=coming, changes=changes, choices=choices, my_hue=hue_of(user["uid"]), rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), lanes=n, url=None if one else mine_url(day=d.isoformat(), full=whole)) for d, n in zip(days, lanes)],
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}",
                         prev_url=mine_url(day=(one - dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday - dt.timedelta(days=7)).isoformat(), whole),
