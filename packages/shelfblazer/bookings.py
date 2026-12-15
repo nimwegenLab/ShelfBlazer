@@ -182,10 +182,9 @@ def list_bookings(store, actor, rid, start, end, include_cancelled=False):
     return sorted(found, key=lambda b: (b["start"], b["id"]))
 
 
-def my_bookings(store, actor, now=None):
-    """[(record, booking)] of this person's bookings that have not ended or been cancelled, over every record they see, in order of
-    time. A block is not a booking of the administrator who made it."""
-    now = now or lab_now()
+def _mine(store, actor):
+    """[(record, booking)] of this person's bookings that are not cancelled, over every record they see, in no set order. A block is
+    not a booking of the administrator who made it."""
     try:
         rids = sorted(os.listdir(os.path.join(store.repo, FOLDER)))
     except FileNotFoundError:
@@ -197,8 +196,25 @@ def my_bookings(store, actor, now=None):
         except NotFound:
             continue
         for _, path in _files(store, rid):
-            out += [(rec, b) for b in _read(path) if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"] and span(b)[1] > now]
-    return sorted(out, key=lambda rb: (rb[1]["start"], rb[0]["id"], rb[1]["id"]))
+            out += [(rec, b) for b in _read(path) if b["by"] == actor["uid"] and not b["block"] and not b["cancelled_at"]]
+    return out
+
+
+def my_bookings(store, actor, now=None):
+    """[(record, booking)] of this person's bookings that have not ended or been cancelled, over every record they see, in order of
+    time. A block is not a booking of the administrator who made it."""
+    now = now or lab_now()
+    return sorted((rb for rb in _mine(store, actor) if span(rb[1])[1] > now), key=lambda rb: (rb[1]["start"], rb[0]["id"], rb[1]["id"]))
+
+
+def my_calendar(store, actor, start, end):
+    """([(record, booking)], ranked) for the calendar of a person's own bookings: those that touch the time from ``start`` to ``end``
+    (past ones too), over every record they see, in order of time; and ``ranked``, the IDs of all records they have a booking on
+    (whatever the range), sorted, so that each record keeps its place and colour from one week to the next."""
+    lo, hi = _time(start, "start", whole_steps=False), _time(end, "end", whole_steps=False)
+    mine = _mine(store, actor)
+    found = [(rec, b) for rec, b in mine if span(b)[0] < hi and lo < span(b)[1]]
+    return sorted(found, key=lambda rb: (rb[1]["start"], rb[0]["id"], rb[1]["id"])), sorted({rec["id"] for rec, _ in mine})
 
 
 def cancellable(actor, booking, now=None):

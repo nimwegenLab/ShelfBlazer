@@ -1,11 +1,53 @@
-// Booking: click an entry of one's own to change it; click a free quarter of an hour on the week, or drag over several, to fill in From and To of the form below.
+// Booking: click an entry of one's own to change it in a small window; click a free quarter of an hour on the week, or drag over several, to fill in From and To of the form below.
 // The form works without this script; the script only saves typing. A click on one quarter gives an hour.
 (function () {
   var table = document.querySelector("table.cal"), form = document.querySelector("form.bookform");
   if (!table) { return; }
-  table.addEventListener("click", function (e) {      // a click on an entry that may be changed opens the page for it (its name is a link too)
+  var pop = document.getElementById("bookpop"), current = null;     // the small window: From, To and a cancel button, next to the entry
+  var phone = window.matchMedia ? window.matchMedia("(max-width: 640px)") : { matches: false };
+  function closePop() {
+    if (!pop || !current) { return; }
+    current.classList.remove("open");
+    current = null;
+    pop.hidden = true;
+  }
+  function openPop(td) {
+    var change = pop.querySelector("form.popchange"), cancel = pop.querySelector("form.popcancel");
+    var base = "/r/" + td.getAttribute("data-rid") + "/book/" + td.getAttribute("data-id");
+    change.action = base;
+    cancel.action = base + "/cancel";
+    change.querySelector("input[name=start]").value = td.getAttribute("data-start");
+    change.querySelector("input[name=end]").value = td.getAttribute("data-end");
+    change.querySelector("input[name=start]").readOnly = td.hasAttribute("data-begun");      // a booking that has begun keeps its start
+    if (current) { current.classList.remove("open"); }
+    current = td;
+    td.classList.add("open");
+    pop.hidden = false;
+    var rect = td.getBoundingClientRect(), width = pop.offsetWidth;
+    if (phone.matches) {                                // on a phone the window sits at the bottom of the screen (the stylesheet)
+      pop.style.left = "";
+      pop.style.top = "";
+    } else {
+      var left = rect.right + 8;
+      if (left + width > window.innerWidth - 8) { left = Math.max(8, rect.left - 8 - width); }       // no room on the right: on the left
+      pop.style.left = (left + window.pageXOffset) + "px";
+      pop.style.top = (rect.top + window.pageYOffset) + "px";
+    }
+    change.querySelector("input[name=end]").focus();
+  }
+  if (pop) {
+    document.body.appendChild(pop);
+    pop.querySelector(".popclose").addEventListener("click", function (e) { e.preventDefault(); closePop(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closePop(); } });
+    document.addEventListener("click", function (e) {   // a click anywhere else closes it
+      if (current && !pop.contains(e.target) && !(e.target.closest && e.target.closest("td.bk[data-change]"))) { closePop(); }
+    });
+  }
+  table.addEventListener("click", function (e) {      // a click on an entry that may be changed opens the window for it (without a script its name is a link to a page)
     var td = e.target.closest ? e.target.closest("td.bk[data-change]") : null;
-    if (td && !e.target.closest("a")) { window.location.href = td.getAttribute("data-change"); }
+    if (!td || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) { return; }
+    e.preventDefault();
+    if (pop) { if (current === td) { closePop(); } else { openPop(td); } } else { window.location.href = td.getAttribute("data-change"); }
   });
   if (!form) { return; }
   var from = form.querySelector("input[name=start]"), to = form.querySelector("input[name=end]");

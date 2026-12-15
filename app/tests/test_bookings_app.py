@@ -50,7 +50,9 @@ def calendar(page):
     p = _Calendar()
     p.feed(page)
     days = [h for h in p.heads if h["_tag"] == "th"][1:]
-    taken = [[None] * len(days) for _ in p.rows]
+    widths = [int(h.get("colspan", "1")) for h in days]                         # a day with bookings side by side has a column for each
+    day_of = [d for d, w in enumerate(widths) for _ in range(w)]
+    taken = [[None] * sum(widths) for _ in p.rows]
     placed = []
     for r, row in enumerate(p.rows):
         c = 0
@@ -58,15 +60,15 @@ def calendar(page):
             if cell["_tag"] == "th":                                            # the hour at the left: one every four rows
                 assert cell.get("rowspan") == "4" and r % 4 == 0, (r, cell)
                 continue
-            while c < len(days) and taken[r][c] is not None:
+            while c < len(day_of) and taken[r][c] is not None:
                 c += 1
-            assert c < len(days), f"row {r} has more cells than days"
+            assert c < len(day_of), f"row {r} has more cells than columns"
             span = int(cell.get("rowspan", "1"))
             for k in range(span):
                 assert r + k < len(p.rows), f"a cell in row {r} reaches below the table"
                 assert taken[r + k][c] is None, f"two cells share row {r + k}, column {c}"
                 taken[r + k][c] = cell
-            placed.append(dict(cell, col=c, row=r, span=span))
+            placed.append(dict(cell, col=c, row=r, span=span, day=day_of[c]))
             c += 1
     for r in range(len(taken)):
         assert None not in taken[r], f"row {r} has a gap"
@@ -876,7 +878,7 @@ class OpenOnTheCalendar(Week):
         self.assertNotRegex(page, r"/r/\w+-\d+/book")
 
 
-class Changing(Form):
+class ChangeBase(Form):
     def setUp(self):
         super().setUp()
         self.mine = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="mine")
@@ -893,6 +895,8 @@ class Changing(Form):
         """The booked cells that can be clicked to change, with the address they lead to."""
         return {c["_text"].split()[0]: c["data-change"] for c in self.cells(page) if c.get("data-change")}
 
+
+class Changing(ChangeBase):
     # the calendar and the lists
     def test_a_person_clicks_their_own_entry_on_the_calendar_an_administrator_any(self):
         self.assertEqual(self.changeable(self.page(self.alice, "?week=2026-12-14")), {"You": self.url(self.mine, week="2026-12-14")})
@@ -1010,3 +1014,166 @@ class Changing(Form):
         self.assertEqual(self.change(self.alice, self.mine, note="x").status_code, 503)
         self.assertEqual(self.change(self.admin, self.mine, note="x").status_code, 303)
         self.assertEqual(self.changeable(self.page(self.alice, "?week=2026-12-14")), {})
+
+
+class MyCalendar(Form):
+    """My bookings is a calendar of one's own bookings over all items, each item in its own colour, with the list of coming ones below."""
+    def setUp(self):
+        super().setUp()
+        self.two = self.create("root", "kit", name="Kit two")
+        self.a1 = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="one")
+        self.a2 = self.book("alice", "2026-12-15T10:30", "2026-12-15T12:00", note="two", rid=self.two)
+        self.a3 = self.book("alice", "2026-12-17T14:00", "2026-12-17T15:00", note="three")
+        self.old = bookings.book(self.store, self.users.get("alice"), self.kit, "2026-12-09T10:00", "2026-12-09T11:00", note="past", now=dt.datetime(2026, 12, 1, 9, 0))
+        self.book("bob", "2026-12-16T10:00", "2026-12-16T11:00", note="not hers")
+        self.book("root", "2026-12-18T10:00", "2026-12-18T11:00", note="service", block=True)
+
+    def mine(self, c=None, query=""):
+        r = (c or self.alice).get("/me/bookings" + query)
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        return r.text
+
+    def notes(self, page):
+        return [c["_text"].strip() for c in self.cells(page)]
+
+    def test_the_page_is_a_week_of_my_bookings_and_of_nobody_elses(self):
+        page = self.mine()
+        days, _, placed = calendar(page)
+        self.assertEqual(len(days), 7)
+        self.assertEqual(sorted(t.split()[-1] for t in self.notes(page)), ["one", "three", "two"])
+        self.assertNotIn("not hers", page)
+        self.assertNotIn("service", page.split("Coming up")[0])
+        self.assertEqual(self.notes(self.mine(self.bob))[0].split()[-1], "hers")
+
+    def test_each_item_has_its_own_colour_and_keeps_it_from_week_to_week(self):
+        hues = {c["_text"].split()[-1]: c["data-hue"] for c in self.cells(self.mine())}
+        self.assertNotEqual(hues["one"], hues["two"])
+        self.assertEqual(hues["one"], hues["three"])
+        before = {c["_text"].split()[-1]: c["data-hue"] for c in self.cells(self.mine(query="?week=2026-12-07"))}
+        self.assertEqual(before, {"past": hues["one"]})
+
+    def test_the_legend_names_the_items_in_the_week_with_their_colours(self):
+        page = self.mine()
+        legend = tags(page, "li", class_="legend")
+        self.assertEqual([(li["data-hue"], li["_text"].strip()) for li in legend], [(self.cells(page)[0]["data-hue"], f"{self.kit} Kit one"),
+                                                                                     (self.cells(page)[1]["data-hue"], f"{self.two} Kit two")])
+        self.assertEqual([a["href"] for a in tags(page, "a", class_="legendlink")], [f"/r/{self.kit}/book?week=2026-12-14", f"/r/{self.two}/book?week=2026-12-14"])
+
+    def test_bookings_at_the_same_time_stand_side_by_side(self):
+        days, _, placed = calendar(self.mine())
+        self.assertEqual([h.get("colspan", "1") for h in days], ["1", "2", "1", "1", "1", "1", "1"])
+        tuesday = [c for c in placed if "bk" in c["class"].split() and c["day"] == 1]
+        self.assertEqual(len(tuesday), 2)
+        self.assertEqual(len({c["col"] for c in tuesday}), 2)
+
+    def test_the_week_the_day_and_the_hours_can_be_moved(self):
+        page = self.mine(query="?week=2026-12-21")
+        self.assertEqual(self.notes(page), [])
+        self.assertIn("No bookings this week", page)
+        self.assertEqual(tags(page, "li", class_="legend"), [])
+        self.assertEqual([a["href"] for a in tags(page, "a", class_="prev")], ["/me/bookings?week=2026-12-14"])
+        self.assertEqual([a["href"] for a in tags(page, "a", class_="next")], ["/me/bookings?week=2026-12-28"])
+        one = self.mine(query="?day=2026-12-15")
+        days, _, _ = calendar(one)
+        self.assertEqual([h.get("colspan", "1") for h in days], ["2"])
+        self.assertEqual(sorted(t.split()[-1] for t in self.notes(one)), ["one", "two"])
+        self.assertTrue(tags(self.mine(query="?full=1"), "a", class_="calview"))
+
+    def test_an_entry_that_can_still_be_changed_leads_to_the_page_for_it_and_back_to_the_week(self):
+        page = self.mine()
+        links = sorted(a["href"] for a in tags(page, "a", class_="change"))
+        self.assertEqual(links, sorted(f"/r/{rid}/book/{b['id']}?from=me&week=2026-12-14" for rid, b in ((self.kit, self.a1), (self.two, self.a2), (self.kit, self.a3))))
+        self.assertEqual([a["href"] for a in tags(self.mine(query="?week=2026-12-07"), "a", class_="change")], [])        # it has ended
+        r = self.post(self.alice, f"/r/{self.kit}/book/{self.a1['id']}", {"start": "2026-12-19T12:00", "end": "2026-12-19T13:00", "return": "from=me&week=2026-12-14"})
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/me/bookings?week=2026-12-14"))
+        r = self.post(self.alice, f"/r/{self.kit}/book/{self.a3['id']}/cancel", {"return": "from=me&week=2026-12-14&full=1"})
+        self.assertEqual(r.headers["location"], "/me/bookings?week=2026-12-14&full=1")
+
+    def test_the_list_of_coming_bookings_is_still_below_the_calendar(self):
+        page = self.mine()
+        self.assertEqual(len(tags(page, "tr", class_="item")), 3)
+        self.assertLess(page.index("<table class=\"cal\""), page.index("Coming up"))
+
+    def test_nothing_of_an_item_the_person_cannot_see_not_even_its_colour_or_name(self):
+        hidden = self.create("root", "kit", name="Hidden kit")
+        self.book("bob", "2026-12-15T10:00", "2026-12-15T11:00", note="SECRETNOTE", rid=hidden)
+        self.assertIn("Hidden kit", self.mine(self.bob))
+        self.store.set_archived(hidden, self.users.get("root"), True)
+        page = self.mine(self.bob)
+        self.assertNotIn("SECRETNOTE", page)
+        self.assertNotIn("Hidden kit", page)
+
+    def test_it_is_clean_html_with_no_inline_style_or_script(self):
+        page = self.mine()
+        self.assertNotRegex(page, r"\sstyle=")
+        self.assertEqual(re.findall(r"<script(?![^>]*\ssrc=)[^>]*>", page), [])
+
+
+class Popover(ChangeBase):
+    """Click an entry: a small window next to it has From, To and a cancel button. The change page stays for what has no script."""
+    def pop(self, page):
+        found = re.search(r'(?s)<div id="bookpop".*?\n</div>', page)
+        return found.group(0) if found else ""
+
+    def test_the_week_has_one_small_window_with_from_to_save_and_cancel(self):
+        pop = self.pop(self.page(self.alice, "?week=2026-12-14"))
+        self.assertIn("hidden", re.match(r"<div[^>]*>", pop).group(0))
+        self.assertEqual(sorted(t["name"] for t in tags(pop, "input")), sorted(["csrf_token", "return", "start", "end", "csrf_token", "return"]))
+        self.assertEqual([b["_text"] for b in tags(pop, "button")], ["Save", "Cancel booking"])
+        [cancel] = tags(pop, "form", class_="popcancel")
+        self.assertEqual(cancel["data-confirm"], "Cancel this booking?")
+        self.assertEqual([t["type"] for t in tags(pop, "input", name="start")], ["datetime-local"])
+        self.assertEqual(tags(pop, "input", name="note"), [])
+
+    def test_the_window_remembers_the_view_to_come_back_to(self):
+        for query, want in (("?week=2026-12-14", "week=2026-12-14"), ("?week=2026-12-14&full=1", "week=2026-12-14&full=1"),
+                            ("?day=2026-12-15", "week=2026-12-14&day=2026-12-15")):
+            pop = self.pop(self.page(self.alice, query))
+            self.assertEqual({t["value"] for t in tags(pop, "input", name="return")}, {want}, query)
+        mine = self.alice.get("/me/bookings").text
+        self.assertEqual({t["value"] for t in tags(self.pop(mine), "input", name="return")}, {"from=me&week=2026-12-14"})
+
+    def test_there_is_no_window_where_nothing_can_be_changed(self):
+        self.assertEqual(self.pop(self.page(self.alice, "?week=2026-12-21")), "")
+        self.store.read_only = lambda: {"message": "upgrade"}
+        self.assertEqual(self.pop(self.page(self.alice, "?week=2026-12-14")), "")
+
+    def test_an_entry_carries_what_the_window_shows(self):
+        cell = next(c for c in self.cells(self.page(self.alice, "?week=2026-12-14")) if c.get("data-id") == self.mine["id"])
+        self.assertEqual((cell["data-rid"], cell["data-start"], cell["data-end"], cell["data-note"]), (self.kit, "2026-12-15T10:00", "2026-12-15T11:00", "mine"))
+        self.assertNotIn("data-begun", cell)
+
+    def test_an_entry_that_has_begun_says_so_so_its_start_stays(self):
+        began = bookings.book(self.store, self.users.get("alice"), self.kit, "2026-12-14T08:00", "2026-12-14T11:00", now=dt.datetime(2026, 12, 14, 7, 0))
+        cell = next(c for c in self.cells(self.page(self.alice, "?week=2026-12-14")) if c.get("data-id") == began["id"])
+        self.assertEqual(cell.get("data-begun"), "1")
+
+    def test_saving_without_a_note_field_keeps_the_note(self):
+        r = self.post(self.alice, self.url(self.mine), {"start": "2026-12-15T12:00", "end": "2026-12-15T13:00", "return": "week=2026-12-14"})
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual([b["note"] for b in self.listed() if b["id"] == self.mine["id"]], ["mine"])
+        r = self.post(self.alice, self.url(self.mine), {"start": "2026-12-15T12:00", "end": "2026-12-15T13:00", "note": "", "return": "week=2026-12-14"})
+        self.assertEqual([b["note"] for b in self.listed() if b["id"] == self.mine["id"]], [""])                     # a field that is there is obeyed
+
+    def test_the_window_comes_back_to_the_view_it_was_opened_in_after_saving_and_cancelling(self):
+        r = self.post(self.alice, self.url(self.mine), {"start": "2026-12-15T12:00", "end": "2026-12-15T13:00", "return": "week=2026-12-14&full=1"})
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?week=2026-12-14&full=1")
+        r = self.post(self.alice, self.url(self.mine) + "/cancel", {"return": "week=2026-12-14&day=2026-12-15"})
+        self.assertEqual(r.headers["location"], f"/r/{self.kit}/book?day=2026-12-15")
+
+    def test_a_return_that_is_not_ours_is_not_followed(self):
+        for bad in ("from=https://example.org/", "week=https://example.org/&day=//x", "x=/etc"):
+            r = self.post(self.alice, self.url(self.mine) + "/cancel", {"return": bad})
+            self.assertTrue(r.headers["location"].startswith(f"/r/{self.kit}/book"), bad)
+
+    def test_the_script_opens_the_window_next_to_the_entry_and_closes_it_again(self):
+        js = self.alice.get("/static/bookings.js").text
+        for needle in ("bookpop", "data-start", "data-end", "data-begun", "popchange", "popcancel", "Escape", "getBoundingClientRect"):
+            self.assertIn(needle, js)
+        self.assertNotRegex(js, r"\beval\(|innerHTML|document\.write|setAttribute\(.style")
+
+    def test_the_window_is_placed_beside_the_entry_on_a_wide_screen_and_at_the_bottom_on_a_phone(self):
+        css = self.alice.get("/static/style.css").text
+        self.assertRegex(css, r"#bookpop\{[^}]*position:absolute")
+        [phone] = [line for line in css.splitlines() if line.startswith("@media (max-width:640px){.calnav")]
+        self.assertRegex(phone, r"#bookpop\{[^}]*position:fixed")

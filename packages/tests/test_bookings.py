@@ -503,6 +503,50 @@ class Change(Booking):
         self.refused(ReadOnly, self.change, ALICE, self.mine, note="x")
 
 
+class MyCalendar(Booking):
+    """A person's own bookings over every record they see, for a time range: what the calendar of My bookings shows."""
+    def setUp(self):
+        super().setUp()
+        self.other = self.store.create("kit", ALICE, "Kit two", {})
+        self.past = self.book(ALICE, "2026-12-09T10:00", "2026-12-09T11:00", note="past", now=at("2026-12-01T09:00"))
+        self.one = self.book(ALICE, "2026-12-15T10:00", "2026-12-15T11:00", note="one")
+        self.two = self.book(ALICE, "2026-12-15T10:30", "2026-12-15T12:00", note="two", rid=self.other)
+        self.late = self.book(ALICE, "2026-12-30T10:00", "2026-12-30T11:00", note="late")
+        self.book(BOB, "2026-12-16T10:00", "2026-12-16T11:00", note="not hers")
+        self.book(ROOT, "2026-12-17T10:00", "2026-12-17T11:00", note="block", block=True)
+        self.gone = self.book(ALICE, "2026-12-18T10:00", "2026-12-18T11:00", note="gone")
+        bookings.cancel(self.store, ALICE, self.rid, self.gone["id"], now=NOW)
+
+    def calendar(self, who, start, end):
+        found, ranked = bookings.my_calendar(self.store, who, start, end)
+        return [(rec["id"], b["note"]) for rec, b in found], ranked
+
+    def test_it_lists_only_her_bookings_in_the_range_past_ones_too_in_order_of_time(self):
+        found, _ = self.calendar(ALICE, "2026-12-07T00:00", "2026-12-14T00:00")
+        self.assertEqual(found, [(self.rid, "past")])
+        found, _ = self.calendar(ALICE, "2026-12-14T00:00", "2026-12-21T00:00")
+        self.assertEqual(found, [(self.rid, "one"), (self.other, "two")])                     # not Bob's, not the block, not the cancelled one
+
+    def test_a_booking_that_only_touches_the_range_is_not_in_it_and_one_that_runs_into_it_is(self):
+        self.assertEqual(self.calendar(ALICE, "2026-12-15T11:00", "2026-12-15T12:00")[0], [(self.other, "two")])
+        self.assertEqual(self.calendar(ALICE, "2026-12-15T12:00", "2026-12-15T13:00")[0], [])
+
+    def test_the_ranked_records_are_all_those_she_has_a_booking_on_whatever_the_range(self):
+        _, ranked = self.calendar(ALICE, "2026-12-14T00:00", "2026-12-21T00:00")
+        self.assertEqual(ranked, sorted([self.rid, self.other]))
+        self.assertEqual(self.calendar(BOB, "2026-12-14T00:00", "2026-12-21T00:00"), ([(self.rid, "not hers")], [self.rid]))
+        self.assertEqual(self.calendar(ROOT, "2026-12-14T00:00", "2026-12-21T00:00"), ([], []))        # a block is not the administrator's booking
+
+    def test_nothing_of_a_record_she_can_no_longer_see(self):
+        self.store.set_archived(self.other, ALICE, True)
+        self.assertEqual(self.calendar(BOB, "2026-12-14T00:00", "2026-12-21T00:00")[1], [self.rid])
+        self.store.set_archived(self.rid, ALICE, True)
+        self.assertEqual(self.calendar(BOB, "2026-12-14T00:00", "2026-12-21T00:00"), ([], []))
+
+    def test_a_bad_range_is_refused(self):
+        self.refused(ValidationError, bookings.my_calendar, self.store, ALICE, "soon", "2026-12-21T00:00")
+
+
 class Blocks(Booking):
     def test_an_administrator_blocks_a_time_with_a_note(self):
         b = self.book(ROOT, "2026-12-17T13:00", "2026-12-17T17:00", note="maintenance", block=True)

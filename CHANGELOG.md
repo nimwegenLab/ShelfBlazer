@@ -18,7 +18,8 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 - **`SHELFBLAZER_TZ`**, an optional setting such as `Europe/Zurich`: the lab's time zone, which booking uses for "now". Without it, the server's time is used. A name that is not a time zone stops the server with a message. In the container, set `SB_TZ` in `.env`.
 
 ### Changed
-- **Change a booking:** click your own entry on the calendar (or **Change** in the lists) to move it, make it longer or shorter, or change its note, under the same rules as a new booking; a booking that has begun keeps its start. Cancelling is on the same page. In the list of a bookable type, an item now opens its calendar (the **Details** tab is next to it); search, scan and ID links still open the details.
+- **Change a booking:** click your own entry on the calendar: a small window beside it has *From*, *To* and a cancel button (**Change** in the lists opens a page that also has the note). The same rules as a new booking; a booking that has begun keeps its start.
+- **My bookings is a calendar** of your own bookings on all items, each item in its own colour, with the list of coming bookings below it. In the list of a bookable type, an item now opens its calendar (the **Details** tab is next to it); search, scan and ID links still open the details.
 - `rename-prefix` also moves the bookings of the renamed records (the preview counts them). `move-to-personal` refuses a record that has bookings.
 - **Types page, *Who may do what*:** the choices have shorter names ("Its creator and administrators" instead of a whole sentence) so they are not cut off on a phone; what each one means is written under it. The rules themselves are unchanged.
 

@@ -6,6 +6,7 @@ no script and no positioning. The working hours (07:00 to 20:00) show by default
 a day and of the hours shown, and the cell says where it goes on. The rules are in shelfblazer/bookings.py: this module only shows them.
 """
 import datetime as dt
+from urllib.parse import parse_qs
 
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.requests import Request
@@ -16,6 +17,7 @@ from .views import hue_of
 
 WORKDAY, WHOLE_DAY = (7, 20), (0, 24)               # the hours shown by default, and on request
 SLOT = dt.timedelta(minutes=bookings.STEP)
+COVERED = object()                                  # in a column, below the cell that spans it
 FIRST_YEAR, LAST_YEAR = 2000, 2100                  # a week address outside these shows this week
 
 
@@ -52,43 +54,98 @@ def when(b):
     return f"{stamp(first)} to {clock(last) if first.date() == last.date() else stamp(last)}"
 
 
+def _column(top, nrows, items, describe):
+    """The cells of one column of the table, from ``top`` down ``nrows`` quarters: a list with, for each row, a booking's cell (the dict
+    ``describe`` makes, with its ``rowspan``) in the row it starts in, COVERED in the rows below it, and None where nothing is booked.
+    A booking is cut at the top and the bottom; one that a hand-edited file lets overlap an earlier one is cut so that each row has one cell."""
+    bottom = top + nrows * SLOT
+    cells, cursor = [None] * nrows, 0
+    for b in items:
+        start, end = bookings.span(b)
+        cut_start, cut_end = max(start, top), min(end, bottom)
+        if cut_start >= cut_end:
+            continue
+        row = max((cut_start - top) // SLOT, cursor)
+        stop = -((top - cut_end) // SLOT)                # the row where it ends, rounded up
+        if stop <= row:
+            continue
+        cells[row] = dict(rowspan=stop - row, **describe(b, start, end, top, bottom))
+        cells[row + 1:stop] = [COVERED] * (stop - row - 1)
+        cursor = stop
+    return cells
+
+
+def _rows(columns, first_hour):
+    return [dict(hour=f"{first_hour + row // 4:02d}:00" if row % 4 == 0 else None, cells=[col[row] for col in columns if col[row] is not COVERED])
+            for row in range(len(columns[0]))]
+
+
 def build_grid(days, found, hours, step_now, label_of, mine_uid, change_for=None):
     """The rows of the table: [{"hour": "08:00" or None, "cells": [cell, ...]}], with only the cells that start in the row (the others
     are covered by a ``rowspan`` above). A cell is a free quarter (``free``, its ``slot``, whether it is ``past``) or a booking
-    (``rowspan`` and what to say). A booking is cut at the day and at the hours; one that a hand-edited file lets overlap another
-    is cut at the end of the one before it, so the table always has exactly one cell for every quarter."""
+    (``rowspan`` and what to say, and what the small window needs to change it). A booking is cut at the day and at the hours."""
     first_hour, last_hour = hours
     nrows = (last_hour - first_hour) * 60 // bookings.STEP
-    covered = object()                                       # in the column, below the cell that spans it
     columns = []
     for day in days:
         top = dt.datetime.combine(day, dt.time()) + dt.timedelta(hours=first_hour)
-        bottom = top + nrows * SLOT
-        cells, cursor = [None] * nrows, 0
-        for b in found:
-            start, end = bookings.span(b)
-            cut_start, cut_end = max(start, top), min(end, bottom)
-            if cut_start >= cut_end:
-                continue
-            row = max((cut_start - top) // SLOT, cursor)
-            stop = -((top - cut_end) // SLOT)                # the row where it ends, rounded up
-            if stop <= row:
-                continue
+
+        def describe(b, start, end, top, bottom, day=day):
             block = bool(b["block"])
             who = (f"Blocked: {b['note']}" if b["note"] else "Blocked") if block else ("You" if b["by"] == mine_uid else label_of(b["by"]))
-            cells[row] = dict(rowspan=stop - row, who=who, note="" if block else b["note"], block=block, mine=b["by"] == mine_uid, hue=hue_of(b["by"]),
-                              before=label_for(start, day) if start < top else "", after=label_for(end, day) if end > bottom else "",
-                              title=f"{who}, {when(b)}" + (f": {b['note']}" if b["note"] and not block else ""), id=b["id"],
-                              change=change_for(b) if change_for else "")
-            cells[row + 1:stop] = [covered] * (stop - row - 1)
-            cursor = stop
+            link = change_for(b) if change_for else ""
+            return dict(who=who, note="" if block else b["note"], block=block, mine=b["by"] == mine_uid, hue=hue_of(b["by"]),
+                        before=label_for(start, day) if start < top else "", after=label_for(end, day) if end > bottom else "",
+                        title=f"{who}, {when(b)}" + (f": {b['note']}" if b["note"] and not block else ""), id=b["id"], change=link,
+                        start=b["start"], end=b["end"], rawnote=b["note"], begun=start <= step_now)
+        cells = _column(top, nrows, found, describe)
         for row in range(nrows):
             if cells[row] is None:
                 slot = top + row * SLOT
                 cells[row] = dict(free=True, slot=bookings.fmt(slot), past=slot < step_now)
         columns.append(cells)
-    return [dict(hour=f"{first_hour + row // 4:02d}:00" if row % 4 == 0 else None, cells=[col[row] for col in columns if col[row] is not covered])
-            for row in range(nrows)]
+    return _rows(columns, first_hour)
+
+
+def build_lane_grid(days, found, hours, step_now, hue_for, change_for=None):
+    """The table of a person's own bookings over several items, which may overlap in time: ``found`` is [(record, booking)]. A day gets as
+    many columns ("lanes") as it needs to show the bookings side by side; returns (rows, lanes), the number of columns of each day. The free
+    cells are plain: there is nothing to book from this table."""
+    first_hour, last_hour = hours
+    nrows = (last_hour - first_hour) * 60 // bookings.STEP
+    columns, lanes = [], []
+    for day in days:
+        top = dt.datetime.combine(day, dt.time()) + dt.timedelta(hours=first_hour)
+        bottom = top + nrows * SLOT
+        packed, ends = [], []
+        for rec, b in found:
+            start, end = bookings.span(b)
+            cut_start, cut_end = max(start, top), min(end, bottom)
+            if cut_start >= cut_end:
+                continue
+            lane = next((n for n, last in enumerate(ends) if last <= cut_start), None)
+            if lane is None:
+                packed.append([])
+                ends.append(cut_end)
+                lane = len(packed) - 1
+            ends[lane] = cut_end
+            packed[lane].append(dict(b, _rid=rec["id"], _name=rec["name"]))
+        packed = packed or [[]]
+        lanes.append(len(packed))
+
+        def describe(b, start, end, top, bottom, day=day):
+            label = f"{b['_rid']} {b['_name']}".strip()
+            return dict(who=label, note=b["note"], block=False, mine=True, hue=hue_for(b["_rid"]), rid=b["_rid"],
+                        before=label_for(start, day) if start < top else "", after=label_for(end, day) if end > bottom else "",
+                        title=f"{label}, {when(b)}" + (f": {b['note']}" if b["note"] else ""), id=b["id"], change=change_for(b["_rid"], b) if change_for else "",
+                        start=b["start"], end=b["end"], rawnote=b["note"], begun=start <= step_now)
+        for items in packed:
+            cells = _column(top, nrows, items, describe)
+            for row in range(nrows):
+                if cells[row] is None:
+                    cells[row] = dict(free=True, past=top + row * SLOT < step_now)
+            columns.append(cells)
+    return _rows(columns, first_hour), lanes
 
 
 def outside_hours(days, found, hours):
@@ -125,8 +182,16 @@ def register(app, c):
 
     def change_url(rid, booking_id, week=None, full=False, day=None, me=False):
         """The page that changes a booking, with the view it was opened from, so that saving or leaving comes back to the same place."""
-        query = ["from=me"] if me else ([f"week={week}"] if week else []) + (["full=1"] if full else []) + ([f"day={day}"] if day else [])
+        query = (["from=me"] if me else []) + ([f"week={week}"] if week else []) + (["full=1"] if full else []) + ([f"day={day}"] if day else [])
         return f"/r/{rid}/book/{booking_id}" + ("?" + "&".join(query) if query else "")
+
+    def return_of(week, full=False, day=None, me=False):
+        """What the small window sends back with its form: the view it was opened in, so that saving or cancelling returns to it."""
+        return "&".join((["from=me"] if me else []) + [f"week={week}"] + (["full=1"] if full else []) + ([f"day={day}"] if day else []))
+
+    def mine_url(week=None, full=False, day=None):
+        query = ([f"week={week}"] if week and not day else []) + ([f"day={day}"] if day else []) + (["full=1"] if full else [])
+        return "/me/bookings" + ("?" + "&".join(query) if query else "")
 
     def monday_text(text):
         """The Monday of the week a date is in, as text, or None when it is not a date (an address never repeats what it was given)."""
@@ -157,8 +222,9 @@ def register(app, c):
         start, end = default_times(now)
         items = [dict(b, who="You" if b["by"] == user["uid"] else c.display(b["by"]), when=when(b), cancel=not paused and bookings.cancellable(user, b, now), change=link_of(b))
                  for b in found]
+        pop_return = return_of(monday.isoformat(), full, one.isoformat() if one else None) if any(it["change"] for it in items) else ""
         errors = errors or {}
-        return c.render(request, "booking.html", status=status, rec=rec, schema=schema, rows=rows, items=items, full=full,
+        return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, schema=schema, rows=rows, items=items, full=full,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
                         monday=monday.isoformat(), single=bool(one), day=one.isoformat() if one else "",
                         week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}", hours=(f"{hours[0]:02d}:00", f"{hours[1]:02d}:00"),
@@ -214,9 +280,9 @@ def register(app, c):
         user = c.need_user(request)
         key = store.resolve(rid, user["uid"])
         form = await read_form(request)
-        week, full = monday_text(str(form.get("week", ""))), form.get("full") == "1"
-        shown = parse_day(str(form.get("day", "")), None)
-        back = "/me/bookings" if form.get("from") == "me" else day_url(key, shown, full) if shown else week_url(key, week, full)       # nothing else is followed
+        view = back_of(form)
+        week, full, shown = view["week"], view["full"], view["day"]
+        back = back_url(key, view)                                 # nothing else is followed
         try:
             done = bookings.cancel(store, user, key, booking_id)
         except Conflict as e:                                      # already cancelled, or over: say so on the week
@@ -229,10 +295,14 @@ def register(app, c):
 
     def back_of(data):
         """Where a change page came from (the week, the whole-day switch, the one-day view, or My bookings): from the address or the form."""
+        if data.get("return"):                                   # the small window sends the whole view as one value, "from=me&week=2026-12-14&full=1"
+            data = {k: v[0] for k, v in parse_qs(str(data["return"])[:200], max_num_fields=6).items()}
         return dict(week=monday_text(str(data.get("week", ""))), full=data.get("full") == "1", day=parse_day(str(data.get("day", "")), None), me=data.get("from") == "me")
 
     def back_url(rid, back):
-        return "/me/bookings" if back["me"] else day_url(rid, back["day"], back["full"]) if back["day"] else week_url(rid, back["week"], back["full"])
+        if back["me"]:
+            return mine_url(back["week"], back["full"], back["day"].isoformat() if back["day"] else None)
+        return day_url(rid, back["day"], back["full"]) if back["day"] else week_url(rid, back["week"], back["full"])
 
     def change_page(request, user, rid, booking, back, status=200, form=None, errors=None, message=None):
         rec = store.records[rid]
@@ -274,8 +344,9 @@ def register(app, c):
         key = store.resolve(rid, user["uid"])
         form = await read_form(request)
         back = back_of(form)
-        typed = dict(start=str(form.get("start", "")).strip(), end=str(form.get("end", "")).strip(), note=str(form.get("note", "")))
         before = bookings.find(store, user, key, booking_id)
+        typed = dict(start=str(form.get("start", "")).strip(), end=str(form.get("end", "")).strip(),
+                     note=str(form["note"]) if "note" in form else before["note"])             # the small window has no note: it stays as it was
         if perms.can_cancel(user, before) and (reason := over(before, bookings.lab_now())):
             c.flash(request, f"Not changed: {reason}.", "err")
             return RedirectResponse(back_url(key, back), 303)
@@ -289,16 +360,45 @@ def register(app, c):
             return change_page(request, user, key, before, back, 503, typed, message=str(e))
         c.flash(request, "Nothing was changed." if made == before else f"Changed {key}: {when(made)}.")
         if back["me"]:
-            return RedirectResponse("/me/bookings", 303)
+            return RedirectResponse(mine_url(monday_text(made["start"][:10]) if back["week"] else None, back["full"], made["start"][:10] if back["day"] else None), 303)
         return RedirectResponse(day_url(key, made["start"][:10], back["full"]) if back["day"] else week_url(key, monday_text(made["start"][:10]), back["full"]), 303)
 
     @app.get("/me/bookings", response_class=HTMLResponse)
-    async def my_bookings(request: Request):
-        """The person's own bookings that have not ended, over every record they may see (a record that is hidden from them is not listed)."""
+    async def my_bookings(request: Request, week: str = "", full: str = "", day: str = ""):
+        """A week (or one day) of the person's own bookings over every record they may see, each record in its own colour, and the list of
+        their bookings that have not ended below it. A record that is hidden from them is neither shown nor counted."""
         user = c.need_user(request)
         now = bookings.lab_now()
+        whole = full == "1"
+        one = parse_day(day, None) if day else None
+        monday = monday_of(one or parse_day(week, now.date()))
+        days = [one] if one else [monday + dt.timedelta(days=i) for i in range(7)]
+        hours = WHOLE_DAY if whole else WORKDAY
         paused = store.read_only() is not None and not perms.is_admin(user)
-        items = [dict(rid=rec["id"], name=rec["name"], id=b["id"], note=b["note"], when=when(b), week=monday_of(bookings.span(b)[0].date()).isoformat(), cancel=not paused,
-                      change=change_url(rec["id"], b["id"], me=True) if not paused and bookings.changeable(user, rec, store.schemas[rec["type"]], b, now) else "")
-                 for rec, b in bookings.my_bookings(store, user, now)]
-        return c.render(request, "my_bookings.html", items=items)
+        found, ranked = bookings.my_calendar(store, user, dt.datetime.combine(days[0], dt.time()), dt.datetime.combine(days[-1] + dt.timedelta(days=1), dt.time()))
+        hues = {rid: 1 + n % 8 for n, rid in enumerate(ranked)}                         # a record keeps its colour from week to week
+
+        def link_of(rid, b):
+            rec = store.records[rid]
+            return change_url(rid, b["id"], monday.isoformat(), whole, one.isoformat() if one else None, me=True) \
+                if not paused and bookings.changeable(user, rec, store.schemas[rec["type"]], b, now) else ""
+        rows, lanes = build_lane_grid(days, found, hours, bookings.current_step(now), hues.get, link_of)
+        shown = []
+        for rec, _ in found:
+            if rec["id"] not in [r["rid"] for r in shown]:
+                shown.append(dict(rid=rec["id"], name=rec["name"], hue=hues[rec["id"]], url=week_url(rec["id"], monday.isoformat()) if not one else day_url(rec["id"], one)))
+        coming = [dict(rid=rec["id"], name=rec["name"], id=b["id"], note=b["note"], when=when(b), week=monday_of(bookings.span(b)[0].date()).isoformat(), cancel=not paused,
+                       change=change_url(rec["id"], b["id"], me=True) if not paused and bookings.changeable(user, rec, store.schemas[rec["type"]], b, now) else "")
+                  for rec, b in bookings.my_bookings(store, user, now)]
+        mon, mon_day = monday.isoformat(), one.isoformat() if one else None
+        pop_return = return_of(mon, whole, mon_day, me=True) if any(link_of(rec["id"], b) for rec, b in found) else ""
+        return c.render(request, "my_bookings.html", items=coming, rows=rows, legend=shown, found=bool(found), full=whole, single=bool(one), pop_return=pop_return,
+                        days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), lanes=n, url=None if one else mine_url(day=d.isoformat(), full=whole)) for d, n in zip(days, lanes)],
+                        week_label=f"{one:%a} {one.day} {one:%b %Y}" if one else f"week of {monday.day} {monday:%b %Y}",
+                        prev_url=mine_url(day=(one - dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday - dt.timedelta(days=7)).isoformat(), whole),
+                        next_url=mine_url(day=(one + dt.timedelta(days=1)).isoformat(), full=whole) if one else mine_url((monday + dt.timedelta(days=7)).isoformat(), whole),
+                        today_url=mine_url(day=now.date().isoformat(), full=whole) if one else mine_url(None, whole),
+                        toggle_url=mine_url(day=mon_day, full=not whole) if one else mine_url(mon if week else None, not whole),
+                        week_view_url=mine_url(one.isoformat(), whole) if one else "",
+                        one_day_url=mine_url(day=(now.date() if now.date() in days else monday).isoformat(), full=whole),
+                        outside=0 if whole else outside_hours(days, [b for _, b in found], hours), working=f"{WORKDAY[0]:02d}:00 to {WORKDAY[1]:02d}:00")
