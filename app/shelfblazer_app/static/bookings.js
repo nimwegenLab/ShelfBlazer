@@ -9,6 +9,34 @@
   var change = pop && pop.querySelector("form.popchange"), cancel = pop && pop.querySelector("form.popcancel"), fresh = pop && pop.querySelector("form.popnew");
   var phone = window.matchMedia ? window.matchMedia("(max-width: 640px)") : { matches: false };
 
+  // What is in the way: once the window has an item, a start and an end it asks the server (GET /me/bookings/check), says what it is in red
+  // and does not let the booking be sent. The server checks again when the booking is made, so this only saves a round trip.
+  var warn = fresh && fresh.querySelector(".popwarn"), bookButton = fresh && fresh.querySelector("button.primary"), picker = fresh && fresh.querySelector("select[name=item]");
+  var asked = 0, stopped = false;
+  function say(text) {
+    stopped = !!text;
+    warn.textContent = text;
+    warn.hidden = !text;
+    bookButton.disabled = stopped;
+  }
+  function check() {
+    if (!fresh || !warn) { return; }
+    var item = picker ? picker.value : fresh.getAttribute("data-item");
+    var start = fresh.querySelector("input[name=start]").value, end = fresh.querySelector("input[name=end]").value;
+    var mine = ++asked;                                // an answer to an earlier question is not for this one
+    if (!item || !start || !end || end <= start) { say(""); return; }
+    fetch("/me/bookings/check?item=" + encodeURIComponent(item) + "&start=" + encodeURIComponent(start) + "&end=" + encodeURIComponent(end), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : { message: "" }; })
+      .then(function (d) { if (mine === asked) { say(d.message || ""); } })
+      .catch(function () { if (mine === asked) { say(""); } });
+  }
+  if (fresh && warn) {
+    [picker, fresh.querySelector("input[name=start]"), fresh.querySelector("input[name=end]")].forEach(function (el) {
+      if (el) { ["change", "input"].forEach(function (type) { el.addEventListener(type, check); }); }
+    });
+    fresh.addEventListener("submit", function (e) { if (stopped) { e.preventDefault(); } });
+  }
+
   function show(mode) {                               // the window has a part to change a booking and a part to make one
     if (change) { change.hidden = cancel.hidden = mode !== "change"; }
     if (fresh) { fresh.hidden = mode !== "new"; }
@@ -52,10 +80,12 @@
     fresh.querySelector("input[name=start]").value = start;
     fresh.querySelector("input[name=end]").value = end;
     fresh.querySelector("input[name=note]").value = "";
+    say("");
     show("new");
     pop.hidden = false;
     place(td.getBoundingClientRect());
-    (fresh.querySelector("select[name=item]") || fresh.querySelector("input[name=note]")).focus();
+    check();
+    (picker || fresh.querySelector("input[name=note]")).focus();
   }
   if (pop) {
     document.body.appendChild(pop);

@@ -50,6 +50,26 @@ document.querySelector = function (sel) { return body.querySelector(sel); };
 document.addEventListener = El.prototype.addEventListener.bind(document);
 var window = { matchMedia: function () { return { matches: false }; }, innerWidth: 1280, pageXOffset: 0, pageYOffset: 0, location: { href: "" } };
 
+// fetch(): the requests are kept so that a test can answer them, in any order (or fail them), as the network might.
+function Later() { this.fns = []; this.bad = []; this.done = false; this.value = undefined; this.failed = false; }
+Later.prototype.then = function (fn) {
+  var next = new Later(), self = this;
+  function run() { try { var v = fn(self.value); if (v && v.then) { v.then(function (x) { next.resolve(x); }); } else { next.resolve(v); } } catch (e) { next.reject(e); } }
+  if (this.done && !this.failed) { run(); } else if (this.done) { next.reject(this.value); } else { this.fns.push(run); this.bad.push(function () { next.reject(self.value); }); }
+  return next;
+};
+Later.prototype["catch"] = function (fn) {
+  var next = new Later(), self = this;
+  function run() { try { next.resolve(fn(self.value)); } catch (e) { next.reject(e); } }
+  if (this.done && this.failed) { run(); } else if (this.done) { next.resolve(this.value); } else { this.fns.push(function () { next.resolve(self.value); }); this.bad.push(run); }
+  return next;
+};
+Later.prototype.resolve = function (v) { if (this.done) { return; } this.done = true; this.value = v; this.fns.forEach(function (f) { f(); }); };
+Later.prototype.reject = function (e) { if (this.done) { return; } this.done = true; this.failed = true; this.value = e; this.bad.forEach(function (f) { f(); }); };
+var fetches = [];
+function fetch(url) { var later = new Later(); fetches.push({ url: url, later: later }); return later; }
+function reply(n, message) { fetches[n].later.resolve({ ok: true, json: function () { return { message: message }; } }); }
+
 // What a browser does: an event goes to the target and then up through its parents to the document.
 function fire(target, type, props) {
   var ev = { type: type, target: target, button: 0, key: "", defaultPrevented: false, preventDefault: function () { this.defaultPrevented = true; } };
@@ -74,14 +94,17 @@ function page(opts) {
   ["start", "end"].forEach(function (n) { change.add(new El("input", { name: n })); });
   var fresh = null;
   if (opts.fresh) {
-    fresh = pop.add(new El("form", { "class": "popnew" })); fresh.hidden = true;
+    fresh = pop.add(new El("form", opts.dataItem ? { "class": "popnew", "data-item": opts.dataItem } : { "class": "popnew" })); fresh.hidden = true;
     if (opts.item) { fresh.add(new El("select", { name: "item" })); }
     ["start", "end", "note"].forEach(function (n) { fresh.add(new El("input", { name: n })); });
+    fresh.add(new El("p", { "class": "err popwarn" })).hidden = true;
+    fresh.add(new El("button", { "class": "primary" }));
     fresh.add(new El("a", { "class": "popclose" }));
   }
   change.add(new El("a", { "class": "popclose" }));
   var form = null;
   if (opts.form) { form = body.add(new El("form", { "class": "bookform" })); ["start", "end", "note"].forEach(function (n) { form.add(new El("input", { name: n })); }); }
-  return { table: table, tbody: tbody, cells: cells, entry: entry, pop: pop, change: change, cancel: cancel, fresh: fresh, form: form };
+  return { table: table, tbody: tbody, cells: cells, entry: entry, pop: pop, change: change, cancel: cancel, fresh: fresh, form: form,
+           warn: fresh && fresh.querySelector(".popwarn"), book: fresh && fresh.querySelector("button.primary"), picker: fresh && fresh.querySelector("select[name=item]") };
 }
 function field(form, name) { return form.querySelector("input[name=" + name + "]").value; }

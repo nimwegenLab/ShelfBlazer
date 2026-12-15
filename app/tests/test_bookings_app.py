@@ -1417,3 +1417,84 @@ class WhoIsWho(Week):
         page = self.page(self.alice, "?week=2026-12-14")
         self.assertEqual(tags(page, "a", class_="legendlink"), [])
         self.assertNotRegex(page, r"\sstyle=")
+
+
+class Overlap(MyBase):
+    """Before the booking is made the window says what is in the way: GET /me/bookings/check answers with a sentence, or with nothing."""
+    def check(self, c, item, start, end):
+        r = c.get("/me/bookings/check", params={"item": item, "start": start, "end": end})
+        return r
+
+    def message(self, c, item, start, end):
+        r = self.check(c, item, start, end)
+        self.assertEqual(r.status_code, 200, r.text[:200])
+        self.assertIn("json", r.headers["content-type"])
+        return r.json()["message"]
+
+    def test_it_says_who_has_the_time_and_when(self):
+        said = self.message(self.bob, self.kit, "2026-12-15T10:30", "2026-12-15T11:30")
+        self.assertIn(f"{self.kit} Kit one is already booked by {self.users.get('alice')['name']}", said)
+        self.assertIn("Tue 15 Dec 10:00 to 11:00", said)
+
+    def test_one_that_is_in_the_way_is_you_when_it_is_the_persons_own(self):
+        self.assertIn("booked by You", self.message(self.alice, self.kit, "2026-12-15T10:30", "2026-12-15T11:30"))
+
+    def test_nothing_in_the_way_nothing_is_said(self):
+        self.assertEqual(self.message(self.bob, self.kit, "2026-12-15T12:00", "2026-12-15T13:00"), "")
+        self.assertEqual(self.message(self.bob, self.kit, "2026-12-15T09:00", "2026-12-15T10:00"), "")        # it ends where the other begins
+        self.assertEqual(self.message(self.bob, self.kit, "2026-12-15T11:00", "2026-12-15T12:00"), "")        # it begins where the other ends
+
+    def test_every_booking_in_the_way_is_named(self):
+        self.book("bob", "2026-12-15T12:00", "2026-12-15T13:00", note="b")
+        said = self.message(self.alice, self.kit, "2026-12-15T10:30", "2026-12-15T12:30")
+        self.assertEqual(said.count("already"), 2)
+        self.assertIn("Tue 15 Dec 12:00 to 13:00", said)
+
+    def test_a_block_is_called_a_block_with_its_reason(self):
+        self.assertIn("blocked (service)", self.message(self.bob, self.kit, "2026-12-18T10:30", "2026-12-18T11:30"))
+
+    def test_a_cancelled_booking_is_not_in_the_way(self):
+        bookings.cancel(self.store, self.users.get("alice"), self.kit, self.a1["id"], now=NOW)
+        self.assertEqual(self.message(self.bob, self.kit, "2026-12-15T10:30", "2026-12-15T11:30"), "")
+
+    def test_other_items_do_not_count(self):
+        self.assertIn("Kit two", self.message(self.bob, self.two, "2026-12-15T11:00", "2026-12-15T11:30"))
+        self.assertEqual(self.message(self.bob, self.two, "2026-12-16T10:00", "2026-12-16T11:00"), "")
+
+    def test_a_time_that_is_not_a_time_is_nothing_to_say(self):
+        for start, end in (("", ""), ("soon", "later"), ("2026-12-15T11:00", "2026-12-15T10:00")):
+            self.assertEqual(self.message(self.bob, self.kit, start, end), "", (start, end))
+        self.assertIn("already booked", self.message(self.bob, self.kit, "2026-12-15T10:10", "2026-12-15T11:00"))           # in the way, though not on the quarter
+
+    def test_what_the_person_cannot_see_is_missing_and_it_needs_a_sign_in(self):
+        hidden = self.create("root", "kit", name="Hidden kit")
+        self.store.set_archived(hidden, self.users.get("root"), True)
+        for item in (hidden, "KT-99", ""):
+            self.assertEqual(self.check(self.bob, item, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 404, item)
+        sid = self.store.create("strain", self.users.get("alice"), "A strain", {})
+        self.assertEqual(self.check(self.bob, sid, "2026-12-15T10:00", "2026-12-15T11:00").status_code, 404)           # not a bookable type
+        r = self.client().get("/me/bookings/check", params={"item": self.kit, "start": "2026-12-15T10:00", "end": "2026-12-15T11:00"})
+        self.assertEqual(r.status_code, 303)
+
+    def test_asking_changes_nothing(self):
+        before = self.commits()
+        self.check(self.bob, self.kit, "2026-12-15T10:30", "2026-12-15T11:30")
+        self.assertEqual(self.commits(), before)
+
+    def test_the_window_has_a_red_note_that_starts_hidden_and_the_item_page_names_its_item(self):
+        part = form_html(self.mine_pop(), "popnew")
+        [note] = tags(part, "p", class_="popwarn")
+        self.assertIn("hidden", note)
+        self.assertEqual(note["role"], "alert")
+        self.assertIn("err", note["class"].split())
+        self.assertEqual([t.get("data-item") for t in tags(part, "form", class_="popnew")], [None])                       # My bookings: the item is chosen
+        item_part = form_html(self.pop_of(self.page(self.alice, "?week=2026-12-14")), "popnew")
+        self.assertEqual(tags(item_part, "form", class_="popnew")[0]["data-item"], self.kit)
+        self.assertTrue(tags(item_part, "p", class_="popwarn"))
+
+    def mine_pop(self):
+        return self.pop_of(self.mine())
+
+    def pop_of(self, page):
+        found = re.search(r'(?s)<div id="bookpop".*?\n</div>', page)
+        return found.group(0) if found else ""

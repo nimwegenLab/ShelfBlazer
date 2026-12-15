@@ -175,6 +175,9 @@ class Matrix(McpBase):
             r = self.post(self.bob, f"/r/{rid}/book/{made}/cancel")
             self.assertEqual(r.status_code, 404, rid)
             self.assert_clean(r, f"POST /r/{rid}/book/…/cancel")
+            r = self.get(f"/me/bookings/check?item={rid}&start=2026-12-21T10:00&end=2026-12-21T11:00")                      # what is in the way
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"/me/bookings/check ({rid})")
             r = self.post(self.bob, "/me/bookings", {"item": rid, "start": "2026-12-22T10:00", "end": "2026-12-22T11:00"})       # the list on My bookings
             self.assertEqual(r.status_code, 404, rid)
             self.assert_clean(r, f"POST /me/bookings ({rid})")
@@ -286,7 +289,7 @@ class Matrix(McpBase):
                    "/scan/link", "/r/{rid}/archive", "/r/{rid}/files", "/r/{rid}/files/delete", "/t/{slug}/export",
                    "/t/{slug}/export/download", "/t/{slug}/bulk", "/t/{slug}/bulk/apply", "/move", "/move/confirm", "/move/preview",
                    "/t/{slug}/import", "/t/{slug}/import/preview", "/t/{slug}/import/apply", "/t/{slug}/import/done/{sha}",
-                   "/r/{rid}/book", "/r/{rid}/book/{booking_id}", "/r/{rid}/book/{booking_id}/cancel", "/me/bookings"}       # test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing
+                   "/r/{rid}/book", "/r/{rid}/book/{booking_id}", "/r/{rid}/book/{booking_id}/cancel", "/me/bookings", "/me/bookings/check"}       # test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing
         routes = {getattr(r, "path", None) for r in self.app.routes} - {None}
         missing = sorted(p for p in routes if p not in checked and p not in EXEMPT)
         self.assertEqual(missing, [], "a new route: add a check for hidden records above, or list it in EXEMPT with the reason")

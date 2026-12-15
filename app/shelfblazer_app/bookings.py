@@ -8,7 +8,7 @@ a day and of the hours shown, and the cell says where it goes on. The rules are 
 import datetime as dt
 from urllib.parse import parse_qs
 
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.requests import Request
 
 from shelfblazer import bookings, perms
@@ -228,7 +228,7 @@ def register(app, c):
                  for b in found]
         pop_return = return_of(monday.isoformat(), full, one.isoformat() if one else None)
         changes = any(it["change"] for it in items)
-        create = dict(action=f"/r/{rid}/book", full=full, day=one.isoformat() if one else "") if can_book else None          # the small window can book this item
+        create = dict(action=f"/r/{rid}/book", item=rid, full=full, day=one.isoformat() if one else "") if can_book else None          # the small window can book this item
         errors = errors or {}
         return c.render(request, "booking.html", status=status, rec=rec, pop_return=pop_return, changes=changes, create=create, my_hue=colour(user["uid"]), people=people, schema=schema, rows=rows, items=items, full=full,
                         days=[dict(label=f"{d:%a} {d.day}", today=d == now.date(), url=None if one else day_url(rid, d, full)) for d in days],
@@ -389,6 +389,25 @@ def register(app, c):
             return RedirectResponse(back_url(key, back), 303)
         c.flash(request, f"Booked {key}: {when(made)}.")
         return RedirectResponse(mine_url(monday_text(made["start"][:10]) if back["week"] else None, back["full"], made["start"][:10] if back["day"] else None), 303)
+
+    @app.get("/me/bookings/check")
+    async def check_time(request: Request, item: str = "", start: str = "", end: str = ""):
+        """What is in the way of a booking of this item from ``start`` to ``end``: ``{"message": ...}``, a sentence for each booking or block
+        that has any of the time, or an empty text. The small window asks it before the person presses Book; the booking itself is checked
+        again when it is made. A time that is not a time has nothing in the way."""
+        user = c.need_user(request)
+        key = store.resolve(item.strip(), user["uid"])
+        try:
+            taken = bookings.list_bookings(store, user, key, start.strip(), end.strip())            # an item the person does not see is not found
+        except ValidationError:
+            taken = []
+        rec = store.records[key]
+        label = f"{rec['id']} {rec['name']}".strip()
+        said = []
+        for b in taken:
+            what = (f"blocked ({b['note']})" if b["note"] else "blocked") if b["block"] else f"booked by {'You' if b['by'] == user['uid'] else c.display(b['by'])}"
+            said.append(f"{label} is already {what}: {when(b)}.")
+        return JSONResponse({"message": " ".join(said)})
 
     @app.get("/me/bookings", response_class=HTMLResponse)
     async def my_bookings(request: Request, week: str = "", full: str = "", day: str = ""):

@@ -79,5 +79,69 @@ class Window(unittest.TestCase):
         self.assertEqual((s["action"], s["cancel_action"], s["from"]), ("/r/KT-1/book/abc", "/r/KT-1/book/abc/cancel", "2026-12-15T11:00"))
 
 
+def warning():
+    return ('print(JSON.stringify({shown: !p.warn.hidden, text: p.warn.textContent || "", disabled: !!p.book.disabled, asked: fetches.map(function (f) { return f.url; })}));')
+
+
+@unittest.skipUnless(os.path.exists(JSC), "JavaScriptCore is not here")
+class Overlap(unittest.TestCase):
+    """The window asks what is in the way once it has an item, a start and an end, says so in red, and does not let the booking be sent."""
+    def test_with_an_item_chosen_the_window_asks_and_a_booking_in_the_way_is_said_and_stops_the_button(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change");'
+                'reply(0, "KT-1 Kit one is already booked by Kim: Tue 15 Dec 09:00 to 10:00.");' + warning())
+        self.assertEqual(s["asked"], ["/me/bookings/check?item=KT-1&start=2026-12-15T09%3A00&end=2026-12-15T10%3A00"])
+        self.assertEqual((s["shown"], s["disabled"]), (True, True))
+        self.assertIn("already booked by Kim", s["text"])
+
+    def test_nothing_is_asked_before_there_is_an_item(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + warning())
+        self.assertEqual((s["asked"], s["shown"], s["disabled"]), ([], False, False))
+
+    def test_nothing_in_the_way_leaves_the_note_hidden_and_the_button_free(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "");' + warning())
+        self.assertEqual((s["shown"], s["disabled"], s["text"]), (False, False, ""))
+
+    def test_a_form_that_is_sent_while_something_is_in_the_way_is_stopped(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "taken");'
+                'var ev = fire(p.fresh, "submit"); print(JSON.stringify({stopped: ev.defaultPrevented}));')
+        self.assertTrue(s["stopped"])
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "");'
+                'var ev = fire(p.fresh, "submit"); print(JSON.stringify({stopped: ev.defaultPrevented}));')
+        self.assertFalse(s["stopped"])
+
+    def test_changing_the_item_or_the_times_asks_again_and_the_note_goes_when_it_is_free(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "taken");'
+                'p.picker.value = "KT-2"; fire(p.picker, "change"); reply(1, "");'
+                'p.fresh.querySelector("input[name=end]").value = "2026-12-15T11:00"; fire(p.fresh.querySelector("input[name=end]"), "input"); reply(2, "taken again");' + warning())
+        self.assertEqual(len(s["asked"]), 3)
+        self.assertTrue(s["asked"][1].startswith("/me/bookings/check?item=KT-2"))
+        self.assertTrue(s["asked"][2].endswith("&end=2026-12-15T11%3A00"))
+        self.assertEqual((s["shown"], s["disabled"], s["text"]), (True, True, "taken again"))
+
+    def test_an_answer_that_comes_late_for_an_earlier_question_is_ignored(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change");'
+                'p.picker.value = "KT-2"; fire(p.picker, "change"); reply(1, ""); reply(0, "taken by the old question");' + warning())
+        self.assertEqual((s["shown"], s["disabled"]), (False, False))
+
+    def test_an_end_that_is_not_after_the_start_asks_nothing_and_clears_the_note(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "taken");'
+                'p.fresh.querySelector("input[name=end]").value = "2026-12-15T08:00"; fire(p.fresh.querySelector("input[name=end]"), "change");' + warning())
+        self.assertEqual((len(s["asked"]), s["shown"], s["disabled"]), (1, False, False))
+
+    def test_a_question_that_fails_says_nothing_and_does_not_block(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); fetches[0].later.reject("offline");' + warning())
+        self.assertEqual((s["shown"], s["disabled"]), (False, False))
+
+    def test_on_the_page_of_an_item_it_asks_at_once_for_that_item(self):
+        s = run('{fresh: true, form: true, dataItem: "KT-7"}', drag("09:00", "09:30", middle=("09:15",)) + 'reply(0, "KT-7 is already booked");' + warning())
+        self.assertEqual(s["asked"], ["/me/bookings/check?item=KT-7&start=2026-12-15T09%3A00&end=2026-12-15T09%3A45"])
+        self.assertEqual((s["shown"], s["disabled"]), (True, True))
+
+    def test_the_next_time_the_window_opens_it_starts_clean(self):
+        s = run("{fresh: true, item: true}", drag("09:00", "09:00") + 'p.picker.value = "KT-1"; fire(p.picker, "change"); reply(0, "taken");'
+                'fire(document, "keydown", {key: "Escape"});' + drag("09:30", "09:30") + warning())
+        self.assertEqual((s["shown"], s["disabled"]), (False, False))
+
+
 if __name__ == "__main__":
     unittest.main()
