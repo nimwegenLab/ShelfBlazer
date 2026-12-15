@@ -101,18 +101,24 @@ def register(app, c):
         columns = [("id", "ID", True), ("name", "Name", True)] + [(f["key"], f["label"], False) for f in schema["fields"] if f["key"] != "name"
                    and not f.get("hidden") and f["key"] not in se.SYSTEM_KEYS and f["type"] != "file"] + [("created_by", "Owner", False), ("created_at", "Created", False)]
         file_fields = [(f["key"], f["label"]) for f in schema["fields"] if f["type"] == "file" and not f.get("hidden") and not se.is_system(f)]
+        rules = perms.bookable_setting(schema)
+        book = dict(perms.BOOKABLE_DEFAULTS, **(rules or {}), on=rules is not None)
         return c.render(request, "admin_type.html", slug=slug, schema=schema, fields=fields, columns=columns, file_fields=file_fields, fx=formula_examples(slug), colors=TYPE_COLORS, icons=TYPE_ICONS, types=se.FIELD_TYPES,
                         type_labels=se.TYPE_LABELS, others=[(s, v["name"]) for s, v in store.schemas.items()], n=sum(1 for r in store.records.values() if r["type"] == slug),
-                        displays=FIELD_DISPLAYS, perm=schema.get("permissions", {}), warnings=[w for w in store.schema_warnings if f"'{slug}'" in w])
+                        displays=FIELD_DISPLAYS, perm=schema.get("permissions", {}), book=book, book_limits=perms.BOOKABLE_LIMITS, warnings=[w for w in store.schema_warnings if f"'{slug}'" in w])
 
     @app.post("/admin/types/{slug}/settings")
     async def type_settings(request: Request, slug: str):
         user, form = await admin_form(request)
         known(slug)
         perms_in = {k: form.get(f"perm_{k}", "") for k in ("read", "create", "edit", "personal")}
+        bookable = None                                      # a form that says nothing about booking leaves it as it is
+        if "bookable_present" in form:
+            bookable = dict(max_hours=form.get("book_max_hours", ""), days_ahead=form.get("book_days_ahead", ""), who=form.get("book_who", "all")) \
+                if form.get("bookable") == "on" else False
         return edit(request, user, slug, lambda s: se.update_settings(s, name=form.get("name", ""), color=form.get("color", ""), icon=form.get("icon", ""),
                                                                     list_columns=form.getlist("columns"), permissions=perms_in,
-                                                                    thumbnail=form.get("thumbnail")),
+                                                                    thumbnail=form.get("thumbnail"), bookable=bookable),
                     f"type {slug}: settings", "Settings saved.")
 
     @app.post("/admin/types/{slug}/fields/add")

@@ -184,6 +184,17 @@ class Users:
         d = self._read()["users"]
         return [dict(v, username=k) for k, v in sorted(d.items())]
 
+    def places(self):
+        """{user ID: place, from 0} in the order the accounts were made (the same second: by user ID). A new account takes the next place
+        and moves nobody; an erased person has none. The app turns a place into a colour. Read only: the same dict is returned until the
+        file changes."""
+        data = self._read()
+        sig = self._cache[0]
+        if getattr(self, "_places", (None, None))[0] != sig:
+            order = sorted(data["users"].values(), key=lambda u: (u.get("created") or "", u["uid"]))
+            self._places = (sig, {u["uid"]: n for n, u in enumerate(order)})
+        return self._places[1]
+
     def by_uid(self, uid):
         """The account with this user ID, or None (also for an erased person)."""
         data = self._read()

@@ -44,7 +44,7 @@ class Help(Base):
             with open(os.path.join(TEMPLATES, name), encoding="utf-8") as fh:
                 wanted |= set(re.findall(r'/help#([a-z]+)', fh.read()))
         self.assertTrue(wanted >= {"duplicates", "editing", "personal", "moving", "importing", "scan"})
-        self.store.save_schema("strain", dict(STRAIN, permissions={"personal": "all"}, scan_fields=["genotype"]), self.root_user)
+        self.store.save_schema("strain", dict(STRAIN, permissions={"personal": "all"}, scan_fields=["genotype"], bookable={}), self.root_user)
         page = self.text(self.a)
         from fastapi.testclient import TestClient
         from shelfblazer_app.web import create_app

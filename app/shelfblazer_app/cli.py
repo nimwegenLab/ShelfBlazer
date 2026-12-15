@@ -254,7 +254,7 @@ def cmd_rename_prefix(a):
     except StoreError as e:
         sys.exit(str(e))
     print(f"Type '{a.type}': ID prefix {r['old']} -> {r['new']}: {r['renamed']} record file(s) renamed; "
-          f"records rewritten per type: {r['files']}; {r['folders']} attachment folder(s) renamed.")
+          f"records rewritten per type: {r['files']}; {r['folders']} attachment folder(s) renamed" + (f"; {r['bookings']} booking folder(s) moved." if r["bookings"] else "."))
     for path, n in r["mentions"][:40]:
         print(f"  mentions in another type's record: {path} ({n})")
     if not a.yes:
@@ -340,7 +340,12 @@ def cmd_run(a):
     if "*" in (a.forwarded_allow_ips or os.environ.get("FORWARDED_ALLOW_IPS", "")).split(","):
         print("WARNING: --forwarded-allow-ips '*' lets any sender choose the client address the sign-in throttle sees (the first address in "
               "X-Forwarded-For). Name the address of your reverse proxy instead (deploy/README.md).", file=sys.stderr)
-    uvicorn.run(create_app(a.data, a.instance, https_only=a.https), host=a.host, port=a.port, log_level="info", proxy_headers=True, **extra)
+    from shelfblazer.errors import StoreError
+    try:
+        app = create_app(a.data, a.instance, https_only=a.https)
+    except StoreError as e:                                   # a setting that is wrong (a time zone that does not exist): one line, no traceback
+        sys.exit(str(e))
+    uvicorn.run(app, host=a.host, port=a.port, log_level="info", proxy_headers=True, **extra)
 
 
 def resolve_paths(a):

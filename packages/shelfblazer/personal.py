@@ -7,7 +7,7 @@ only an administrator can undo a move (``undo_move``: the records go back to the
 """
 import json, os, re, shutil
 
-from . import fields as fieldrules, ids, perms, seqsearch
+from . import bookings, fields as fieldrules, ids, perms, seqsearch
 from .errors import Conflict, Forbidden, NotFound, ValidationError
 from .maintenance import plan_renames
 from .recordfile import parse_record, serialize_record, write_text
@@ -202,6 +202,8 @@ def plan_to_personal(store, owner, rids):
             problems.append((rid, f"belongs to {store.person_name(rec['created_by'])}, not to {owner['name']}"))
         elif perms.personal_setting(store.schemas[rec["type"]]) == "off":
             problems.append((rid, f"{store.schemas[rec['type']]['name']} records cannot be in personal collections (type settings)"))
+        elif bookings.has_bookings(store, rid):
+            problems.append((rid, "has bookings, which cannot move to a personal collection"))        # only lab records can be booked
         else:
             moving.append(rid)
     staying = set(moving)

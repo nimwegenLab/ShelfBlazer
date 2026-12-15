@@ -185,7 +185,13 @@ def register(app, c):
         shown = keyed if show_all else keyed[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]
         rows = [[cell(r, c, u) for c in cols] for _, r in shown]
         ids = [r["id"] for _, r in shown]
-        resp = render(request, "list.html", slug=slug, schema=schema, cols=[(c, label_of(slug, c)) for c in cols], rows=list(zip(ids, rows)), pics={i: picture(store.records[i]) for i in ids} if view == "cards" else {}, gone={i for i in ids if store.records[i]["archived"]},
+        book_links = coll == "lab" and perms.bookable_setting(schema) is not None               # a bookable type: choosing an item opens its calendar
+        if book_links:
+            for rid, row in zip(ids, rows):
+                for c in row:
+                    if c.get("href") == f"/r/{rid}":
+                        c["href"] += "/book"
+        resp = render(request, "list.html", slug=slug, schema=schema, book_links=book_links, cols=[(c, label_of(slug, c)) for c in cols], rows=list(zip(ids, rows)), pics={i: picture(store.records[i]) for i in ids} if view == "cards" else {}, gone={i for i in ids if store.records[i]["archived"]},
                       q=q, fuzzy=fuzzy != "0", sort=sort, dir=dir, owner=owner, owners=owners, archived=bool(archived), page=page, view=view,
                       seq_ok=bool(seq_field(slug)), seq=seq_on, mm=mm, seq_short=seq_on and bool(q.strip()) and not seqsearch.usable(q),
                       seq_offer=bool(seq_field(slug)) and not seq_on and seqsearch.looks_like(q), **left_out(u, query, recs),

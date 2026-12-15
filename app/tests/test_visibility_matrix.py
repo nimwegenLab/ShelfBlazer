@@ -4,10 +4,11 @@ Three hidden records: one archived by its creator (D40), one in a type only admi
 whose owner unchecked "Visible to others" (design section 17.3). Bob requests every page and API that
 can show records; none may show their names, open them, link to them or count them. Personal collections add a third kind of hidden
 record to the same test. A new route fails ``test_every_route_is_covered`` until it is listed here: checked, or exempt with a reason."""
-import json, re
+import datetime as dt, json, re
 
 from test_app import Base, STRAIN
 from test_mcp_app import McpBase
+from shelfblazer import bookings
 from shelfblazer_app import mcp_tools
 
 SECRET_A, SECRET_T, SECRET_P = "SECRETARCHIVED", "SECRETTYPE", "SECRETPERSONAL"
@@ -143,6 +144,53 @@ class Matrix(McpBase):
         self.covered |= {"/t/{slug}/import", "/t/{slug}/import/preview", "/t/{slug}/import/apply", "/t/{slug}/import/done/{sha}"}
         self.assertEqual({rid: dict(rec) for rid, rec in self.store.records.items()}, before)
 
+    def test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing(self):
+        """Bookings are part of a record: the week of a record Bob may not see is a missing page, with its bookings."""
+        root, alice, then = self.users.get("root"), self.users.get("alice"), dt.datetime(2026, 12, 14, 9, 0)
+        self.store.save_schema("vault", dict(VAULT, bookable={}), root)
+        self.store.save_schema("strain", dict(self.store.schemas["strain"], bookable={}), root)
+        archived = self.store.create("strain", alice, "booked then archived", {})
+        secret = "SECRETBOOKING"
+        bookings.book(self.store, alice, archived, "2026-12-21T10:00", "2026-12-21T11:00", note=f"{secret} one", now=then)
+        bookings.book(self.store, root, self.hidden_t, "2026-12-21T10:00", "2026-12-21T11:00", note=f"{secret} two", now=then)
+        bookings.book(self.store, self.users.get("bob"), archived, "2026-12-22T10:00", "2026-12-22T11:00", note=f"{secret} three", now=then)     # Bob's own booking
+        self.assertIn(secret, self.get("/me/bookings").text)                                    # his page lists it while he can see the record
+        self.store.set_archived(archived, alice, True)
+        page = self.get("/me/bookings")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(secret, page.text)                                                      # and not once it is hidden from him
+        self.assert_clean(page, "/me/bookings")
+        for rid in (archived, self.hidden_t, self.hidden_p):
+            for query in ("", "?week=2026-12-21", "?full=1&week=2026-12-21"):
+                r = self.get(f"/r/{rid}/book{query}")
+                self.assertEqual(r.status_code, 404, (rid, query))
+                self.assertNotIn(secret, r.text)
+                self.assert_clean(r, f"/r/{rid}/book{query}")
+        before = self.store.git("rev-parse", "HEAD")
+        made = bookings.list_bookings(self.store, root, self.hidden_t, "2026-12-01T00:00", "2027-01-01T00:00")[0]["id"]
+        for rid in (archived, self.hidden_t, self.hidden_p):
+            r = self.post(self.bob, f"/r/{rid}/book", {"start": "2026-12-22T10:00", "end": "2026-12-22T11:00", "note": "x"})
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"POST /r/{rid}/book")
+            r = self.post(self.bob, f"/r/{rid}/book/{made}/cancel")
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"POST /r/{rid}/book/…/cancel")
+            r = self.get(f"/me/bookings/check?item={rid}&start=2026-12-21T10:00&end=2026-12-21T11:00")                      # what is in the way
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"/me/bookings/check ({rid})")
+            r = self.post(self.bob, "/me/bookings", {"item": rid, "start": "2026-12-22T10:00", "end": "2026-12-22T11:00"})       # the list on My bookings
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"POST /me/bookings ({rid})")
+            r = self.get(f"/r/{rid}/book/{made}")                                                                  # the page that changes a booking
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"/r/{rid}/book/…")
+            r = self.post(self.bob, f"/r/{rid}/book/{made}", {"start": "2026-12-22T10:00", "end": "2026-12-22T11:00", "note": "x"})
+            self.assertEqual(r.status_code, 404, rid)
+            self.assert_clean(r, f"POST /r/{rid}/book/…")
+        self.assertEqual(self.store.git("rev-parse", "HEAD"), before)                                              # nothing was committed
+        self.assertEqual(self.client("root").get(f"/r/{self.hidden_t}/book?week=2026-12-21").status_code, 200)       # the page works for those who may see it
+        self.assertIn(secret, self.client("root").get(f"/r/{self.hidden_t}/book?week=2026-12-21").text)
+
     def test_a_link_to_a_hidden_record_is_refused(self):
         r = self.post(self.bob, "/t/strain/new", {"name": "x", "f_plasmid": "", "f_storage": ""})
         self.assertEqual(r.status_code, 303)
@@ -240,7 +288,8 @@ class Matrix(McpBase):
                    "/", "/t/{slug}", "/api/records", "/r/{rid}", "/r/{rid}/edit", "/r/{rid}/at/{sha}", "/files/{path:path}", "/scan",
                    "/scan/link", "/r/{rid}/archive", "/r/{rid}/files", "/r/{rid}/files/delete", "/t/{slug}/export",
                    "/t/{slug}/export/download", "/t/{slug}/bulk", "/t/{slug}/bulk/apply", "/move", "/move/confirm", "/move/preview",
-                   "/t/{slug}/import", "/t/{slug}/import/preview", "/t/{slug}/import/apply", "/t/{slug}/import/done/{sha}"}
+                   "/t/{slug}/import", "/t/{slug}/import/preview", "/t/{slug}/import/apply", "/t/{slug}/import/done/{sha}",
+                   "/r/{rid}/book", "/r/{rid}/book/{booking_id}", "/r/{rid}/book/{booking_id}/cancel", "/me/bookings", "/me/bookings/check"}       # test_the_booking_page_shows_nothing_of_a_hidden_record_and_books_nothing
         routes = {getattr(r, "path", None) for r in self.app.routes} - {None}
         missing = sorted(p for p in routes if p not in checked and p not in EXEMPT)
         self.assertEqual(missing, [], "a new route: add a check for hidden records above, or list it in EXEMPT with the reason")

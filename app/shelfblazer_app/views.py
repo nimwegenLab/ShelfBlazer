@@ -10,6 +10,13 @@ def hue_of(key):
     return 1 + zlib.crc32(str(key).encode("utf-8")) % 8
 
 
+def person_hue(users, uid):
+    """Colour slot 1..8 of a person: people take the eight colours in turn, in the order their accounts were made, so the first eight never
+    share one and nobody's colour changes when someone joins. Someone with no account any more keeps the colour their ID gives."""
+    place = users.places().get(uid)
+    return hue_of(uid) if place is None else 1 + place % 8
+
+
 def svg_icon(name, cls=""):
     """Flat SVG icon: a Font Awesome Free glyph from the local sprite (static/icons.svg)."""
     return Markup(f'<svg class="ico {escape(cls)}" aria-hidden="true" focusable="false"><use href="/static/icons.svg#{escape(name)}"></use></svg>')

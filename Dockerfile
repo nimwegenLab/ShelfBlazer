@@ -3,9 +3,9 @@
 # Data and secrets are NOT in the image: mount the runtime home at /srv/shelfblazer (see deploy/compose.yaml).
 FROM python:3.12-slim
 
-# The record store commits every save with the git binary; attached files go to Git LFS (git-lfs).
+# The record store commits every save with the git binary; attached files go to Git LFS (git-lfs). tzdata: the lab's time zone for booking.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git git-lfs \
+ && apt-get install -y --no-install-recommends git git-lfs tzdata \
  && rm -rf /var/lib/apt/lists/* \
  # The data folder is a bind mount owned by the host user: let git work in it whatever the uid.
  && git config --system safe.directory '*'

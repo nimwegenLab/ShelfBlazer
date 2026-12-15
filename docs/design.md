@@ -28,7 +28,7 @@ This file keeps the original design and the decisions; where the build differs f
 ### Non-goals (v1)
 - No model of physical storage (no freezer/rack/box/well grids). Exception: a short, admin-managed
   list of storage places for chemicals/reagents, and a free-text `storage` field kept from the import.
-- No per-field permissions, no workflows, no ordering/budget/equipment modules.
+- No per-field permissions, no workflows, no ordering/budget modules. (Booking a shared item for a time is built, as a setting of any type, not as an equipment module: D51.)
 - No formal cross-type relations except the generic `ref` field (section 4.4).
 - No label/QR printing (possible later). Reading barcodes is built (the *Scan* button); printing them is not.
   (v1 had no in-app import either; the CSV/TSV import is built (D44), and migrating from another system is still a script, section 13.)
@@ -132,6 +132,7 @@ physical storage mapping, electronic notebook features, and any setting that nee
 | D48 | **Help page, with the lab's part in the data repository (built 2026-11-25).** `/help` is one template whose text follows the instance: examples (type name, ID prefix, a link field) are read from the type definitions, and the parts on personal collections, scanning, sequence search and the MCP endpoint appear only where those are on, so the shared text never names a lab's types. The lab's own section is `config/help.md` (Markdown subset of notes; its first heading is the section's title; shown right after the summary; no file, no section), edited by administrators on `/admin/help` with a preview, one commit per save. Replaces a how-to document record per lab. |
 | D49 | **Keys and copying in the search results (built 2026-12-06).** Results are worked from the keyboard while the focus stays in the search box (a highlight moves, `static/results.js`); each result and each record has a *Copy link* button. What is copied is built on the server (`copylink.py`, tested) in one of four forms the person chooses on the account page and that is stored with the account: link and name, link only, ID and name, ID only. Link forms are Markdown, plus an HTML link on the clipboard for editors that show formatted text. The address in it starts with `{origin}`, which the script replaces with the address in use, so the server needs to know no public name. Instead of a separate picker page, the existing search was improved: a second page would have duplicated it. Results follow the menu order. Search also has its own entry at the top of the menu (a magnifier above Scan), and on phones an icon button in the header, in the fixed order Scan, Search, Menu on every page (so that the header never jumps); on Home it focuses the search box instead of reloading. |
 | D50 | **A slim toolbar for the lists and the home search (built 2026-12-07).** On the page: what is used on every visit (the search box, the owner filter, *+ New*). In a *⋯* menu right of the owner filter, as most of it acts on the list below (in a narrow window the menu stays beside the search box and the filter goes under it, on the right, with the key hints of D49 to its left) (a `<details>`, so it works without scripting): *Select to edit or export*, *Import from a file…*, the table or cards switch, *Search by sequence*. Shown only when it matters, as a line with a link: close spellings were added (*Exact only*; the switch is gone, as it only acted with fewer than five exact matches), archived records are left out (*Show*, with their number among those the viewer may see), the text looks like DNA (10 or more of A, C, G, T, N: *Search sequences instead*). The addresses are unchanged (`fuzzy=0`, `archived=1`, `seq=1`). Home results have no column titles, a type's name opens its list, the total shows only with several types, and the page has no visible heading: one that vanished while typing would move the search box. |
+| D51 | **Booking: a setting of any type, not a module (built 2026-12, section 21).** A type with a `bookable` setting lets people reserve its lab records in steps of 15 minutes, with a week page and a plain form; a drag over the grid and a one-day view for phones are additions that leave the form as it is. The code never names a kind of item. Bookings are one JSON file per record and month in `bookings/<ID>/`, next to `data/` and `config/`, one git commit per booking and per cancellation under the person's user ID. The check for a taken time and the write happen inside the store's write lock, so two people cannot get the same time. A cancelled booking stays in its file, marked. Times are the lab's wall clock (`SHELFBLAZER_TZ`); on the night the clocks change a length can be off by an hour, and the docs say so. Repeating bookings, reminders, quotas, approval, a calendar feed and assistant tools are left out of version 1 | User request |
 
 ---
 
@@ -176,6 +177,8 @@ data/
   strain/ST-1261.md  plasmid/PL-142.md  primer/PR-12.md
   chemical/CH-5.md   plate/MP-3.md      master/MM-17.md   document/DC-9.md
   files/<ID>/<file>            attachments (.gb, .dna, .xlsx, images)
+bookings/
+  <ID>/<year-month>.json       bookings of a bookable record, by the month they start (section 21)
 ```
 
 ### 4.2 Record file
@@ -635,3 +638,49 @@ Resources: `conventions://<type>` (the `guidance` of the type's rules file, `con
 - **Lab section.** Title = first `# ` heading (else "In this lab"); IDs link only to records the viewer may see (the notes renderer); HTML is escaped. Editor: `/admin/help` (administrators), starter text when empty, preview, 20,000 characters at most, one commit (`help text: change|remove`).
 - **Entry points.** *Help* above the person's own row in the sidebar (and the phone menu); *Help* links from the new-record form, the edit-refusal note, *My collection* lists, the move, import and scan pages. A test checks that every `/help#…` in a template has its section.
 - **Where it was decided.** Plan and draft text: `private/planning/`.
+
+---
+
+## 21. Booking (D51, built 2026-12)
+
+### 21.1 Rules (version 1)
+| Topic | Rule |
+|---|---|
+| What can be booked | Records of a type that has a `bookable` setting. Nothing in the code names a kind of item. |
+| Time step | 15 minutes, fixed. A start and an end are on :00, :15, :30 or :45. |
+| Length | May cross midnight and run for several days. The type sets the longest booking, `max_hours` (default 24, never more than 336, which is 14 days). **Bookings of one person that touch** (one ends where the next starts, same record) count as one run, and the run may not exceed `max_hours` either, so two back-to-back bookings cannot get round the limit. Cancelled bookings and blocks are not counted. A gap of 15 minutes ends the run: the time between is the others' chance. |
+| How far ahead | `days_ahead` (default 30, at most 365): a booking has to start no later than that many days from today, counted in calendar days. |
+| Who may book | `who`: `all` (default) or `admin`. They must also be able to see the record. |
+| Overlap | Refused. Back to back (10:00 to 11:00, then 11:00 to 12:00) is fine: `new_start < old_end and old_start < new_end`, for bookings that are not cancelled. |
+| Past | A booking cannot start before the current 15-minute step. |
+| Cancel | The person who booked, or an administrator, while the booking has not ended. A cancelled booking stays in the file, marked as cancelled. |
+| Change | The same people, while the booking has not ended or been cancelled (a block: administrators). The start, end and note change under the same checks as a new booking, except that the booking's own time is free for it and it does not count in its own run. One that has begun keeps its start, and its end cannot move into the past. It keeps its ID and its person; if the start moves to another month the booking moves to that month's file. One git commit, `<ID>: change booking by <uid>`, under the person who made the change; when nothing differs nothing is written. The length and days-ahead limits are not asked again when the times stay as they were. |
+| People's colours | Each person has one of eight colours, `1 + place % 8`, where the place is the position of the account in the order they were made (then by user ID; `Users.places()`). The first eight accounts never share a colour and a new account moves nobody; someone erased keeps the colour their ID gives. It is used for the avatars everywhere and for the entries on the calendar of an item; a line above that calendar names the people who have a booking in the shown week (you first) with their colours. A block has no person's colour. |
+| Small window | On the calendar of an item a click or a drag on a free time (a drag may go over several days: it ends at the first booking in the way, and the hours that the table does not show, `data-first` and `data-last`, are passed over: the server and the question about what is in the way say if something is there) opens the same window with From, To, a note and Book (it posts to `POST /r/<ID>/book`, the form of the page; a refusal shows on the page with what was typed), and what is picked has the colour of the person who picks: the free part of the table carries that person's colour (`data-hue`), the same one their own entries have. Clicking an entry that can be changed opens a small window beside it (at the bottom of the screen on a phone) with From, To, Save and a cancel button; the note is not in it and stays as it was (the form sends no `note`). Without a script the name in the entry is a link to a page with the same form and the note. The window sends the view it was opened in as one value, `return` (`from=me&week=2026-12-14&full=1`), and the page it returns to is built from that, never from an address it was given. |
+| My bookings | `/me/bookings` is a week (or one day, or the whole day) of a person's own bookings over every record they see, past ones too; blocks and cancelled bookings are not shown. Each record keeps one of eight colours by its place among the records the person has any booking on, so it does not change from week to week. Bookings that overlap in time (two items at once) stand side by side: a day has as many columns as it needs. The list of bookings still to come is below. |
+| Booking from My bookings | A click or a drag on a free time of the calendar of My bookings opens the small window with a list of the items the person may book (lab records of bookable types that they see and that take bookings from them: not archived, and the type's `who` lets them), From and To. It posts to `POST /me/bookings` (`item`, `start`, `end`, `return`), which uses the same rules as booking from the item's page; what is refused comes back as a flash message on the page of My bookings. Only with a script: the item's own page has a plain form. |
+| What is in the way | The small window asks `GET /me/bookings/check?item=&start=&end=` once it has an item and two times, and answers with `{"message": ...}`: a sentence for every booking or block that has any of the time ("KT-1 Kit one is already booked by Kim: Tue 15 Dec 10:00 to 11:00."), or an empty text. A time that is not a time has nothing in the way; an item the person does not see is not found. The window shows the message in red and does not let the form be sent; the booking is checked again when it is made, so this is only a help. An answer to an earlier question is ignored. |
+| Opening | In the list of a bookable type (lab collection) an item opens its calendar; its details are the other tab. Search, scan and ID links still open the details. |
+| Maintenance block | An administrator can block a time. The longest booking and days ahead do not apply to blocks; every other rule does. A block is not one of the administrator's own bookings. |
+| Names | Everyone who can see the record sees who booked it. |
+| Archived record | No new bookings, not even blocks. Its bookings are hidden from people who cannot see it. |
+| Personal collections | Only lab records can be booked. A lab record that has bookings is not moved to a personal collection. |
+| Note | One short line of at most 200 characters. |
+
+Not in version 1: repeating bookings, e-mails or reminders, quotas, approval, a calendar feed, assistant (MCP) tools.
+
+### 21.2 Storage
+- `bookings/<record ID>/<year-month of the start>.json` in the **data** repository, a JSON list with one booking per line: `id` (8 hex digits), `start`, `end` (`2026-12-14T14:00`), `by` (the user ID, never a name), `note`, `block`, `created_at`, `cancelled_at`, `cancelled_by`.
+- A booking that begins in one month and ends in the next stays in the file of its start. A reader looks at every file up to the month of the end it asks about, because a block has no longest length. The files are read each time: there is no cache, so a file changed by hand or by another process is seen at once.
+- One git commit per booking (`IN-4: book by <user ID>`) and per cancellation (`IN-4: cancel booking by <user ID>`), authored by the person like every other change (16.2).
+- The folder is named by the record's ID. `rename-prefix` moves it with the record (the old ID keeps opening the booking page, as it opens the record); `move-to-personal` refuses a record that has bookings.
+- An erased person (`erase-user`) stays in the files as a user ID and is shown as a former member.
+
+### 21.3 Time
+- Times are the lab's wall-clock time. "Now" comes from the optional setting `SHELFBLAZER_TZ` (a name such as `Europe/Zurich`, read with Python's `zoneinfo`); without it, the server's own time. A name that is no time zone stops the start with a sentence.
+- On the night the clocks change, a length can be off by one hour. That is accepted and stated in the Help page and the changelog.
+
+### 21.4 Code
+- `packages/shelfblazer/bookings.py`: list, book, cancel, my bookings; no web code. `perms.py`: `bookable_setting`, `can_book`, `can_block`, `can_cancel`. `schema_edit.py`: the setting and its checks (also reported as a warning for a type file edited by hand).
+- `app/shelfblazer_app/bookings.py` with `templates/booking.html` and `templates/my_bookings.html`: the week (`GET /r/<ID>/book`), booking (`POST /r/<ID>/book`), cancelling (`POST /r/<ID>/book/<booking>/cancel`) and the person's own bookings (`GET /me/bookings`). All four answer 404 for a record the person may not see (`test_visibility_matrix.py`).
+- The week is an HTML table, a row for every quarter of an hour and a column for every day; a booking is a cell with a `rowspan`, cut at the edges of a day and of the hours shown (07:00 to 20:00 by default). It needs no positioning. `?day=` shows one day (one column), for a phone. `static/bookings.js` is an addition: a click on a free quarter, or a drag over several in one day, fills in *From* and *To*; the form works without it. The page has no `style` attribute and no inline script, as the security policy requires.

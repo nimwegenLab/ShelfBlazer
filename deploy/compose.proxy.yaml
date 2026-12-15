@@ -3,6 +3,7 @@
 #   docker compose -f compose.proxy.yaml --env-file .env up -d
 # .env: SB_TAG (image tag), SB_UID / SB_GID (owner of the data folder on the host),
 #       SB_HOME (host folder holding data/ and instance/, default /srv/shelfblazer), SB_PORT (port on 127.0.0.1, default 8000),
+#       SB_TZ (the lab's time zone for booking, for example Europe/Zurich; empty means the server's own time).
 #       SB_PROXY_NETS (addresses the proxy reaches the app from, as the container sees them; default 172.16.0.0/12, which covers Docker's
 #       bridge networks. Check with: docker network inspect <project>_default | grep Gateway).
 services:
@@ -12,6 +13,7 @@ services:
     user: "${SB_UID:?set SB_UID in .env}:${SB_GID:?set SB_GID in .env}"
     environment:
       SHELFBLAZER_HOME: /srv/shelfblazer
+      SHELFBLAZER_TZ: "${SB_TZ:-}"
     volumes:
       - "${SB_HOME:-/srv/shelfblazer}:/srv/shelfblazer"
     ports:

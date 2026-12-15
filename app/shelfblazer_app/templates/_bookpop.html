@@ -1,0 +1,14 @@
+{% macro window(pop_return, changes=True, choices=None, create=None) %}{% if pop_return and (changes or choices or create) %}<div id="bookpop" class="bookpop" role="dialog" aria-label="Change or make a booking" hidden>
+{% if changes %}<form method="post" class="popchange"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}">
+<label>From<input type="datetime-local" name="start" step="900" required></label>
+<label>To<input type="datetime-local" name="end" step="900" required></label>
+<div class="actions"><button class="primary">Save</button> <a class="popclose" href="#" role="button">Close</a></div></form>
+<form method="post" class="popcancel" data-confirm="Cancel this booking?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="return" value="{{ pop_return }}"><button class="danger">Cancel booking</button></form>
+{% endif %}{% if choices or create %}<form method="post" action="{{ '/me/bookings' if choices else create.action }}" class="popnew"{% if create %} data-item="{{ create.item }}"{% endif %} hidden><input type="hidden" name="csrf_token" value="{{ csrf }}">{% if choices %}<input type="hidden" name="return" value="{{ pop_return }}">{% else %}{% if create.full %}<input type="hidden" name="full" value="1">{% endif %}{% if create.day %}<input type="hidden" name="day" value="{{ create.day }}">{% endif %}{% endif %}
+{% if choices %}<label>Item<select name="item" required><option value="">Choose an item</option>{% for group, items in choices %}<optgroup label="{{ group }}">{% for rid, label in items %}<option value="{{ rid }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+{% endif %}<label>From<input type="datetime-local" name="start" step="900" required></label>
+<label>To<input type="datetime-local" name="end" step="900" required></label>
+<label>Note (optional)<input name="note" maxlength="200"></label>
+<p class="err popwarn" role="alert" hidden></p>
+<div class="actions"><button class="primary">Book</button> <a class="popclose" href="#" role="button">Close</a></div></form>
+{% endif %}</div>{% endif %}{% endmacro %}

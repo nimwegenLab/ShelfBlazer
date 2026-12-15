@@ -21,12 +21,20 @@ Personal collections (design section 17): ``"permissions": {"personal": "off" | 
 the type in their own collection (IDs like ``ST-P17``, see ids.py). A personal record is changed, archived and restored by its owner and
 administrators only, whatever ``edit`` says. Others who can read the type see it unless the owner unchecked "Visible to others" for the
 type; that hides it in the app only (the repository and its backups still hold it).
+
+Booking (design section 21): a type with a ``bookable`` setting lets people reserve its lab records in steps of 15 minutes:
+``"bookable": {"max_hours": 24, "days_ahead": 30, "who": "all" | "admin"}``. Any key may be left out (the defaults apply). Whoever may read the
+type may book, or only administrators with ``who: admin``; only administrators block a time; a booking is cancelled by the person who made it
+or by an administrator. A personal record and an archived one cannot be booked. Whether a booking has ended is for ``bookings.py``.
 """
 from . import ids
 
 DEFAULTS = {"read": "all", "create": "all", "edit": "owner"}
 CHOICES = {"read": ("all", "admin"), "create": ("all", "admin"), "edit": ("owner", "admin", "all")}
 PERSONAL_CHOICES = ("off", "all", "admin")                   # "permissions.personal"; kept apart from the three rules above
+BOOKABLE_DEFAULTS = {"max_hours": 24, "days_ahead": 30, "who": "all"}
+BOOKABLE_LIMITS = {"max_hours": (1, 336), "days_ahead": (1, 365)}      # a booking lasts at most 14 days; people book at most a year ahead
+BOOKABLE_WHO = ("all", "admin")
 
 
 def is_admin(actor):
@@ -118,3 +126,46 @@ def can_manage_users(actor):
 
 def can_manage_types(actor):
     return is_admin(actor)
+
+
+# ---- booking
+def bookable_setting(schema):
+    """The booking rules of a type, every key filled in, or None when its records cannot be booked (no ``bookable`` setting).
+    A value that is not a whole number in its limits is read as the default, and the longest booking is never more than 14 days: the
+    rules are checked when saved, and this also holds for a type file edited by hand."""
+    given = (schema or {}).get("bookable")
+    if not isinstance(given, dict):
+        return None
+    rules = dict(BOOKABLE_DEFAULTS)
+    for key, (low, high) in BOOKABLE_LIMITS.items():
+        value = given.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= low:
+            rules[key] = min(value, high)
+    if given.get("who") in BOOKABLE_WHO:
+        rules["who"] = given["who"]
+    return rules
+
+
+def is_bookable(rec, schema):
+    """A lab record of a type with a ``bookable`` setting (whether it is archived is for ``can_book``)."""
+    return bookable_setting(schema) is not None and not ids.is_personal(rec.get("id"))
+
+
+def can_book(actor, rec, schema):
+    """Make a booking of this record: it is bookable and not archived, the actor reads its type, and the type's ``who`` lets them
+    (a personal record is never bookable, so who sees a record in a collection does not come into it)."""
+    rules = bookable_setting(schema)
+    if rules is None or not is_bookable(rec, schema) or rec.get("archived") or not can_read_type(actor, schema):
+        return False
+    return rules["who"] == "all" or is_admin(actor)
+
+
+def can_block(actor, rec, schema):
+    """Block a time (a maintenance block, say): administrators only, on a record that could be booked."""
+    return is_admin(actor) and is_bookable(rec, schema) and not rec.get("archived") and can_read_type(actor, schema)
+
+
+def can_cancel(actor, booking):
+    """Cancel this booking: the person who made it, or an administrator (the caller has checked the actor sees the record
+    and that the booking has not ended or been cancelled: ``bookings.cancellable``)."""
+    return can_read(actor) and (is_admin(actor) or booking.get("by") == actor.get("uid"))

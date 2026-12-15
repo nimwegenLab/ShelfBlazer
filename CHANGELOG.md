@@ -13,6 +13,22 @@ To release: set the same version in `app/pyproject.toml` and `packages/pyproject
 
 ## [Unreleased]
 
+### Added
+- **Booking.** A type can be made bookable on its Types page (a new *Booking* part of the settings: the longest booking, how many days ahead, and who may book). People then book its records in steps of 15 minutes: the record page has a **Book** link, the week is a table with a row for every quarter of an hour and a column for every day, and a booking may run over midnight and over several days. A time that is taken is refused, back to back is fine (but one person's bookings that touch count as one, so they cannot together run longer than the longest booking), and nobody can book in the past. The person who booked, or an administrator, cancels until the booking has ended; a cancelled booking stays in the file, marked. An administrator can block a time (for maintenance, say). Everybody who can see a record sees who booked it. **My bookings** (in the menu where something can be booked) lists a person's coming bookings. Only lab records can be booked; an archived record takes no new bookings, and its bookings are hidden from people who cannot see it. Click a free quarter of an hour (or drag over several) to fill in the form, and **One day** shows a single day for a phone; both are extras, the form works without them. The Help page explains it where something can be booked.
+- **`SHELFBLAZER_TZ`**, an optional setting such as `Europe/Zurich`: the lab's time zone, which booking uses for "now". Without it, the server's time is used. A name that is not a time zone stops the server with a message. In the container, set `SB_TZ` in `.env`.
+
+### Changed
+- **Change a booking:** click your own entry on the calendar: a small window beside it has *From*, *To* and a cancel button (**Change** in the lists opens a page that also has the note). The same rules as a new booking; a booking that has begun keeps its start.
+- **My bookings is a calendar** of your own bookings on all items, each item in its own colour, with the list of coming bookings below it. Click a free time on it (or drag over several, also over several days) to book: a small window asks which item, the time and a note. The same window books from the calendar of an item, and what is picked has the colour of the person who picks. When something is already booked at the time, the window says so in red and does not let the booking be sent. In the list of a bookable type, an item now opens its calendar (the **Details** tab is next to it); search, scan and ID links still open the details.
+- `rename-prefix` also moves the bookings of the renamed records (the preview counts them). `move-to-personal` refuses a record that has bookings.
+- **Types page, *Who may do what*:** the choices have shorter names ("Its creator and administrators" instead of a whole sentence) so they are not cut off on a phone; what each one means is written under it. The rules themselves are unchanged.
+- **People have their own colour:** the first eight people to have an account get eight different colours, in the order the accounts were made, and keep them (a new account moves nobody). The colour is the same on the avatars of every page and in the booking calendars, where a line above the calendar says who has which. Before, a colour came from a code made from the person's ID, so two people could share one, and the menu avatar could differ from the one beside a record.
+
+### Upgrading
+- **A new folder in the data repository:** `bookings/<ID>/<year-month>.json`, next to `data/` and `config/`, created on the first booking. Nothing to do for a repository that has none. Backups that copy the whole repository include it; a backup that copies only `data/` and `config/` must add `bookings/`.
+- **New type setting `bookable`** (`{"max_hours": 24, "days_ahead": 30, "who": "all"}`; each key is optional). Types without it behave as before. Switch it on on the Types page, or add it to `config/types/<type>.yaml`.
+- **Set `SHELFBLAZER_TZ`** if the server's clock is not the lab's (a server often runs on UTC), or bookings are made at the wrong hour. Times in the booking files are the lab's wall-clock time: on the night the clocks change, a booking over that night can be an hour longer or shorter than it looks.
+
 ## [0.4.8] - 2026-12-09
 
 Fixes from an authentication and access-control review (version 0.4.7).

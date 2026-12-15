@@ -1,5 +1,5 @@
 """FastAPI application: builds the app (sessions, templates, the shared helpers every page uses) and registers the route modules:
-lists (home, search, lists), records, accounts, users_admin, bulk, export, records_import, files, types_admin, help."""
+lists (home, search, lists), records, accounts, users_admin, bulk, export, records_import, files, types_admin, help, bookings."""
 import json, os, re, secrets
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -19,7 +19,7 @@ from . import __version__, idlabels, scan as scanning
 from .accounts import APPEARANCES, LOOKS
 from .cells import make as make_cells
 from .middleware import BodyLimit, NeedLogin, add_error_pages, add_security_headers
-from .views import hue_of, initials, owner_tags, svg_icon, time_ago  # svg_icon is also imported from here by the tests
+from .views import hue_of, initials, owner_tags, person_hue, svg_icon, time_ago  # svg_icon is also imported from here by the tests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The pages where people type changes: during read-only maintenance, non-administrators get the notice instead of the form
@@ -146,9 +146,10 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                     is_mine=lambda rec: bool(u) and rec["created_by"] == u["uid"], id_hue=lambda rid: type_hue(store.prefix_type[ids.prefix_of(rid)]) if ids.prefix_of(rid) in store.prefix_type else "", id_pattern=ids.JS_FULL, is_personal=ids.is_personal,
                     can_edit=lambda r: store.can_edit(u, r), can_create=lambda slug: store.can_create(u, slug), can_create_personal=lambda slug: bool(u) and perms.can_create_personal(u, store.schemas[slug]),
                     md=lambda text, owner=None: md.render(text, store.visible_records(u), owner, lambda rid: rid),   # the key: idlabels labels and marks it
-                    appearance=appearance_of(request), look=look_of(request), hue=hue_of, type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
+                    appearance=appearance_of(request), look=look_of(request), hue=hue_of, person_hue=lambda uid: person_hue(users, uid), type_hue=type_hue, icon=icon_of, svg=svg_icon, initials=initials, active=active_nav(request),
                     here=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                     can_scan=bool(u) and bool(scanning.types(store, u)), my_nav=my_types(u),
+                    book_nav=any(perms.bookable_setting(store.schemas[s]) is not None for s in ok),
                     maintenance=mode, mcp_enabled=bool(endpoint), ai_set_up=bool(endpoint) and bool(u) and bool(users.tokens_of(u["username"])))
         response = templates.TemplateResponse(request, template, {**base, **ctx}, status_code=status)
         shown = idlabels.labels(response.body.decode("utf-8"), u["uid"] if u else None, display, tag)     # keys of personal records -> ST-P3[AG]
@@ -188,7 +189,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
                 u = user_of(request)
                 return f"my:{slug}" if u and p.owner == u["uid"] else None
             return slug
-        return ("admin" if path.startswith("/admin") else "help" if path.startswith("/help")
+        return ("admin" if path.startswith("/admin") else "help" if path.startswith("/help") else "bookings" if path.startswith("/me/bookings")
                 else "assistant" if path.startswith(("/me/assistant", "/me/tokens")) else "me" if path.startswith("/me")
                 else "home" if path == "/" else None)
 
@@ -227,7 +228,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
 
     app.state.time_ago = time_ago
 
-    from . import accounts, bulk, export, files as files_routes, help as help_page, lists, move, records, records_import, scan, types_admin, users_admin
+    from . import accounts, bookings, bulk, export, files as files_routes, help as help_page, lists, move, records, records_import, scan, types_admin, users_admin
     ctx = SimpleNamespace(store=store, users=users, index=index, render=render, need_user=need_user, need_admin=need_admin, user_of=user_of,
                           check_csrf=check_csrf, flash=flash, display=display, tagger=tagger, off_loop=off_loop,
                           form_descriptors=form_descriptors, type_hue=type_hue, computed_cell=computed_cell, present=present, cell=cell, label_of=label_of, picture=picture, ordered_types=ordered_types,
@@ -244,6 +245,7 @@ def create_app(data_dir, instance_dir, https_only=False, mcp=None):
     scan.register(app, ctx)
     move.register(app, ctx)
     help_page.register(app, ctx)
+    bookings.register(app, ctx)
     if endpoint:
         endpoint.mount(app)
     return app

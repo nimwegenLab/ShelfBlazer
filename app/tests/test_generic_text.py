@@ -3,8 +3,9 @@
 Pages are rendered for a made-up instance whose types are Books and Tools; none may mention strains, plasmids or the system the first
 instance came from, nor show example IDs with another instance's prefixes. A group's own wording belongs in its data repository
 (type definitions, config/checks/<type>.yaml, config/help.md), never in the code."""
-import ast, json, pathlib, re
+import ast, datetime as dt, json, pathlib, re
 
+from shelfblazer import bookings
 from shelfblazer.recordfile import parse_record, serialize_record
 from test_app import Base
 
@@ -16,7 +17,7 @@ BOOK = {"name": "Book", "prefix": "BK", "list_columns": ["id", "name", "author"]
                    {"key": "author", "label": "Author", "type": "text"},
                    {"key": "code", "label": "Code", "type": "text"},
                    {"key": "shelf", "label": "Shelf", "type": "select", "options": ["A", "B"]}]}
-TOOL = {"name": "Tool", "prefix": "TL", "list_columns": ["id", "name", "manual"],
+TOOL = {"name": "Tool", "prefix": "TL", "list_columns": ["id", "name", "manual"], "bookable": {},
         "fields": [{"key": "name", "label": "Name", "type": "text", "required": True},
                    {"key": "manual", "label": "Manual", "type": "ref", "to": "book", "multiple": True},
                    {"key": "legacy_owner", "label": "Keeper before the move", "type": "text"}]}
@@ -47,10 +48,11 @@ class Pages(Base):
         rec_path.write_text(serialize_record(rec, [f["key"] for f in TOOL["fields"]]), encoding="utf-8")
         self.store.commit([str(rec_path)], "import: keeper", root)
         self.store.reload()
+        self.booked = bookings.book(self.store, root, self.tool, "2099-01-05T10:00", "2099-01-05T11:00", note="x", now=dt.datetime(2098, 12, 20, 9, 0))["id"]
 
     def test_no_page_names_another_groups_types_or_history(self):
         pages = ["/", "/?q=guide", "/t/book", "/t/book?c=mine", "/t/book/new", "/t/tool/new", f"/r/{self.book}", f"/r/{self.tool}",
-                 f"/r/{self.tool}/edit", "/t/book/import", "/scan?c=123", "/help", "/me",
+                 f"/r/{self.tool}/edit", f"/r/{self.tool}/book", f"/r/{self.tool}/book/{self.booked}", "/me/bookings", "/t/book/import", "/scan?c=123", "/help", "/me",
                  "/admin/types", "/admin/types/book", "/admin/types/tool", "/admin/users", "/admin/help"]
         root = self.client("root")
         found = {}
@@ -84,6 +86,14 @@ class AssistantText(Base):
 
 
 class Code(Base):
+    def test_the_booking_code_names_no_kind_of_item(self):
+        """Booking is for any type with the setting: its pages and script say "item" or use the type's name, never a lab's own things."""
+        found = [p for pattern in ("app/shelfblazer_app/bookings.py", "app/shelfblazer_app/templates/*booking*.html", "app/shelfblazer_app/static/bookings.js")
+                 for p in ROOT.glob(pattern)]
+        self.assertTrue(found)
+        bad = [f"{p.relative_to(ROOT)}: {w}" for p in found for w in ("instrument", "microscope", "confocal", "equipment") if w in p.read_text(encoding="utf-8").lower()]
+        self.assertEqual(bad, [])
+
     def test_the_code_does_not_name_the_system_the_first_instance_came_from(self):
         bad = [str(p.relative_to(ROOT)) for folder in ("app/shelfblazer_app", "packages/shelfblazer")
                for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix in (".py", ".html", ".js", ".css")

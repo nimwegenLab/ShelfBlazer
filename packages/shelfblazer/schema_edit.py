@@ -8,6 +8,7 @@ only while no record uses it.
 import copy, re
 
 from . import formula
+from .perms import BOOKABLE_DEFAULTS, BOOKABLE_LIMITS, BOOKABLE_WHO
 
 FIELD_TYPES = ("text", "longtext", "number", "date", "select", "multiselect", "bool", "url", "user", "ref", "file", "computed")
 TYPE_LABELS = {"text": "Text (one line)", "longtext": "Text (several lines, Markdown)", "number": "Number", "date": "Date", "select": "Choice (one of a list)",
@@ -198,9 +199,42 @@ def set_hidden(schema, key, hidden):
     return schema
 
 
-def update_settings(schema, name=None, color=None, list_columns=None, permissions=None, icon=None, thumbnail=None):
+def bookable_problems(value):
+    """What is wrong with a ``bookable`` setting (a list of sentences, empty when fine). Whole numbers only, within the limits of ``perms``."""
+    if not isinstance(value, dict):
+        return ["bookable must list the booking rules (max_hours, days_ahead, who), or be left out"]
+    problems = [f"bookable: unknown setting '{k}'" for k in value if k not in BOOKABLE_DEFAULTS]
+    for key, (low, high) in BOOKABLE_LIMITS.items():
+        if key in value and not (isinstance(value[key], int) and not isinstance(value[key], bool) and low <= value[key] <= high):
+            what = "the longest booking, in hours" if key == "max_hours" else "how many days ahead people may book"
+            problems.append(f"bookable: {what} must be a whole number from {low} to {high}")
+    if "who" in value and value["who"] not in BOOKABLE_WHO:
+        problems.append("bookable: who may book must be all or admin")
+    return problems
+
+
+def _bookable_from_form(value):
+    """The rules from a form: numbers arrive as text. A missing key takes the default; text that is no whole number is an error."""
+    rules = {}
+    for key in BOOKABLE_DEFAULTS:
+        if key not in value:
+            rules[key] = BOOKABLE_DEFAULTS[key]
+            continue
+        v = value[key]
+        if key != "who" and isinstance(v, str):
+            v = int(v.strip()) if re.fullmatch(r"\s*[+-]?\d+\s*", v) else v
+        rules[key] = v
+    problems = bookable_problems(rules)
+    if problems:
+        raise SchemaError(problems[0].removeprefix("bookable: ").capitalize() + ".")
+    return rules
+
+
+def update_settings(schema, name=None, color=None, list_columns=None, permissions=None, icon=None, thumbnail=None, bookable=None):
     """color, icon: a palette name or icon name, or '' to go back to the default. list_columns: keys the person ticked (order is normalised).
-    thumbnail: the key of the File field whose first image is the record picture, or '' for none (None leaves it as it is)."""
+    thumbnail: the key of the File field whose first image is the record picture, or '' for none (None leaves it as it is).
+    bookable: the booking rules ({"max_hours", "days_ahead", "who"}, numbers may be text; a missing key takes the default) to switch booking
+    on, False to switch it off, None to leave it as it is."""
     schema = copy.deepcopy(schema)
     if name is not None:
         if not name.strip():
@@ -228,6 +262,11 @@ def update_settings(schema, name=None, color=None, list_columns=None, permission
         visible = [f["key"] for f in _fields(schema) if not f.get("hidden") and f["key"] != "name" and f["key"] not in SYSTEM_KEYS and f["type"] != "file"]
         cols = ["id", "name"] + [k for k in visible if k in wanted] + [c for c in LIST_EXTRA_COLUMNS if c in wanted]
         schema["list_columns"] = cols
+    if bookable is not None:
+        if bookable is False:
+            schema.pop("bookable", None)
+        else:
+            schema["bookable"] = _bookable_from_form(bookable)
     if permissions is not None:                  # the settings given replace those keys only; an empty value means the default
         clean = {k: v for k, v in {**schema.get("permissions", {}), **permissions}.items() if v}
         if clean:
@@ -265,6 +304,8 @@ def validate_schema(slug, schema, others, old=None):
     for action, value in perms.items():
         if action not in allowed or value not in allowed[action]:
             problems.append(f"unknown permission setting {action}={value}")
+    if "bookable" in schema:
+        problems += bookable_problems(schema["bookable"])
     fields = _fields(schema)
     keys = [f.get("key") for f in fields]
     if not fields or fields[0].get("key") != "name" or fields[0].get("type") != "text":
