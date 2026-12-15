@@ -1125,6 +1125,21 @@ class Popover(ChangeBase):
         self.assertEqual([t["type"] for t in tags(pop, "input", name="start")], ["datetime-local"])
         self.assertEqual(tags(pop, "input", name="note"), [])
 
+    def test_the_forms_of_the_window_carry_a_real_token_and_work_when_sent_as_they_are(self):
+        """What the script does is fill in the action, From and To; the token and the view come from the page. Sent like that they must be accepted."""
+        for page in (self.page(self.alice, "?week=2026-12-14"), self.alice.get("/me/bookings").text):
+            pop = self.pop(page)
+            tokens = {t["value"] for t in tags(pop, "input", name="csrf_token")}
+            self.assertEqual(len(tokens), 1)
+            [token] = tokens
+            self.assertGreater(len(token), 10)
+            [view] = {t["value"] for t in tags(pop, "input", name="return")}
+            change = self.alice.post(self.url(self.mine), data={"csrf_token": token, "return": view, "start": "2026-12-15T12:00", "end": "2026-12-15T13:00"})
+            self.assertEqual(change.status_code, 303, change.text[:200])
+            cancel = self.alice.post(self.url(self.mine) + "/cancel", data={"csrf_token": token, "return": view})
+            self.assertEqual(cancel.status_code, 303, cancel.text[:200])
+            self.mine = self.book("alice", "2026-12-15T10:00", "2026-12-15T11:00", note="mine")                      # for the next page
+
     def test_the_window_remembers_the_view_to_come_back_to(self):
         for query, want in (("?week=2026-12-14", "week=2026-12-14"), ("?week=2026-12-14&full=1", "week=2026-12-14&full=1"),
                             ("?day=2026-12-15", "week=2026-12-14&day=2026-12-15")):

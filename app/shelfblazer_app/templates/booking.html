@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_bookcell.html" import entry %}{% from "_bookpop.html" import window %}{% block title %}Book {{ rec.id }}{% endblock %}
+{% extends "base.html" %}{% from "_bookcell.html" import entry %}{% from "_bookpop.html" import window with context %}{% block title %}Book {{ rec.id }}{% endblock %}
 {% block mainattr %} data-hue="{{ type_hue(rec.type) }}"{% endblock %}
 {% block body %}<div class="hero rec"><div><a class="crumb" href="/t/{{ rec.type }}">‹ {{ schema.name }}s</a><h1><span class="idtag">{{ rec.id }}</span> {{ rec.name or '(no name)' }}{% if rec.archived %} <span class="badge">archived</span>{% endif %}</h1></div></div>
 <div class="tabs" role="navigation" aria-label="{{ rec.id }}"><a href="/r/{{ rec.id }}">Details</a><a href="/r/{{ rec.id }}/book" aria-current="page">Book</a></div>
