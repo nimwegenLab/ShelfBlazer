@@ -196,6 +196,51 @@ class TestStubDates(unittest.TestCase):
             self.users.set_created("nobody", "2012-03-27T15:50:18")
 
 
+class TestPassphraseAndProxyWarning(unittest.TestCase):
+    """The review of 2026-12-09: a sign-up passphrase of one character was accepted, and '*' for the proxy was not questioned."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.inst = os.path.join(self.tmp.name, "inst")
+
+    def test_set_passphrase_needs_twelve_characters_and_empty_still_disables(self):
+        from shelfblazer.auth import Users
+        run = lambda: cli.main(["--instance", self.inst, "set-passphrase"])
+        with mock.patch("getpass.getpass", return_value="x"), self.assertRaises(SystemExit) as e:
+            run()
+        self.assertIn("at least 12", str(e.exception))
+        self.assertFalse(Users(os.path.join(self.inst, "users.json")).signup_enabled())
+        with mock.patch("getpass.getpass", return_value="a good long phrase"), contextlib.redirect_stdout(io.StringIO()):
+            run()
+        self.assertTrue(Users(os.path.join(self.inst, "users.json")).signup_enabled())
+        with mock.patch("getpass.getpass", return_value=""), contextlib.redirect_stdout(io.StringIO()):
+            run()
+        self.assertFalse(Users(os.path.join(self.inst, "users.json")).signup_enabled())
+
+    def run_server(self, *extra, env=None):
+        err = io.StringIO()
+        with mock.patch("uvicorn.run") as serve, mock.patch("shelfblazer_app.web.create_app"), mock.patch.dict(os.environ, env or {}), \
+                contextlib.redirect_stderr(err):
+            os.environ.pop("FORWARDED_ALLOW_IPS", None) if env is None else None
+            cli.main(["--instance", self.inst, "run", "--data", self.tmp.name, *extra])
+        return err.getvalue(), serve
+
+    def test_trusting_every_sender_is_warned_about_and_naming_the_proxy_is_not(self):
+        err, serve = self.run_server("--forwarded-allow-ips", "*")
+        self.assertIn("WARNING", err)
+        self.assertEqual(serve.call_args.kwargs["forwarded_allow_ips"], "*")                # still runs: the person decides
+        self.assertIn("WARNING", self.run_server(env={"FORWARDED_ALLOW_IPS": "*"})[0])
+        self.assertNotIn("WARNING", self.run_server("--forwarded-allow-ips", "172.17.0.1")[0])
+        self.assertNotIn("WARNING", self.run_server()[0])
+
+    def test_the_access_log_hides_set_password_links_when_the_server_runs(self):
+        import logging
+        from shelfblazer_app.middleware import HideResetLinks
+        self.run_server()
+        self.assertTrue(any(isinstance(f, HideResetLinks) for f in logging.getLogger("uvicorn.access").filters))
+
+
 class TestEmptyInstance(unittest.TestCase):
     """init-data --empty: a new instance with one starter type and an administrator, no records."""
     PW = "correct horse battery"

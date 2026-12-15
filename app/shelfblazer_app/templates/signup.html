@@ -4,6 +4,6 @@
 <label>Sign-up passphrase<input type="password" name="passphrase" required></label>
 <label>Username (lowercase)<input name="username" value="{{ username or '' }}" autocomplete="username" required></label>
 <label>Full name<input name="name" maxlength="80" value="{{ name or '' }}" autocomplete="name"></label>
-<label>Password (8+ characters)<input type="password" name="password" autocomplete="new-password" required></label>
+<label>Password (10+ characters)<input type="password" name="password" autocomplete="new-password" required></label>
 <label>Repeat password<input type="password" name="password2" autocomplete="new-password" required></label>
-<button class="primary">Create account</button></form><p><a href="/login">Back to sign in</a></p>{% endblock %}
+<button class="primary">Create account</button></form><p class="muted">An administrator has to switch your account on before you can sign in.</p><p><a href="/login">Back to sign in</a></p>{% endblock %}

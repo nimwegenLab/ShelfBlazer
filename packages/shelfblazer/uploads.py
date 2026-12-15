@@ -1,12 +1,15 @@
-"""Rules for uploaded files: size limit, no programs or scripts, safe file names. Pure functions."""
+"""Rules for uploaded files: size limit, nothing that runs code when opened, safe file names. Pure functions."""
 import re, unicodedata
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_FILES_PER_RECORD = 50
-# Programs, scripts and web documents: refused (the extension after the last dot decides).
+# Programs, scripts, web documents, macro documents, disk images and other files that run code when opened: refused (the extension after
+# the last dot decides). Zip files and XML stay allowed: labs exchange instrument exports in them.
 BLOCKED_EXTENSIONS = frozenset("""
 exe dll bat cmd com scr msi msp sys cpl pif lnk reg hta wsf wsh vbs vbe jse js mjs cjs ps1 psm1 psd1 sh bash zsh csh ksh fish command
 jar app apk ipa dmg pkg deb rpm bin run appimage html htm xhtml shtml svg xht swf php phtml php3 php4 php5 phar asp aspx jsp py pyc pyw pl rb
+docm dotm xlsm xltm xlam pptm potm ppam ppsm sldm xll wll iso img vhd vhdx chm url scf msix msixbundle appx appxbundle jnlp
+mht mhtml svgz xsl xslt library-ms searchconnector-ms settingcontent-ms gadget inf ins isp job rgs sct shb shs vb vbscript ws
 """.split())
 
 
@@ -40,7 +43,7 @@ def check(name, size, pictures_only=False):
     if pictures_only and ext not in PICTURE_EXTENSIONS:
         raise UploadError("this field takes pictures only (jpg, png, webp, gif, avif, heic, tif, bmp)")
     if ext in BLOCKED_EXTENSIONS:
-        raise UploadError(f"programs and scripts cannot be uploaded (.{ext})")
+        raise UploadError(f"programs, scripts, macro documents and disk images cannot be uploaded (.{ext})")
     if size == 0:
         raise UploadError("the file is empty")
     if size > MAX_UPLOAD_BYTES:

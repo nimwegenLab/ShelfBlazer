@@ -4,6 +4,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from shelfblazer import ids, readonly
+from shelfblazer.auth import check_passphrase_strength
 
 ENTRIES_PER_TYPE = 50   # rows per type on a person's entries page; the heading links to the full, filterable list
 
@@ -17,10 +18,12 @@ def register(app, c):
         counts = {}
         for r in store.records.values():
             counts[r["created_by"]] = counts.get(r["created_by"], 0) + 1
-        rows = [dict(u, n=counts.get(u["uid"], 0), has_pw=bool(u["pw"]), since=(u.get("created") or "")[:10], on=bool(u["active"] and u["pw"])) for u in users.all()]
+        rows = [dict(u, n=counts.get(u["uid"], 0), has_pw=bool(u["pw"]), since=(u.get("created") or "")[:10], on=bool(u["active"] and u["pw"]),
+                     pending=bool(u.get("pending") and not u["active"])) for u in users.all()]
         rows.sort(key=lambda r: r["name"].lower())
         rows.sort(key=lambda r: r.get("created") or "", reverse=True)            # newest accounts first, people created together by name
-        return render(request, "admin_users.html", rows=rows, n_inactive=sum(1 for r in rows if not r["on"]), passphrase_set=users.signup_enabled())
+        return render(request, "admin_users.html", rows=rows, n_inactive=sum(1 for r in rows if not r["on"]),
+                      waiting=[r for r in rows if r["pending"]], passphrase_set=users.signup_enabled())
 
     @app.get("/admin/users/{username}/entries", response_class=HTMLResponse)
     async def admin_user_entries(request: Request, username: str):
@@ -106,8 +109,8 @@ def register(app, c):
         if form.get("clear"):
             users.set_signup_passphrase(None)
             flash(request, "Sign-up disabled.")
-        elif len(phrase) < 8:
-            flash(request, "Passphrase: use at least 8 characters.", "err")
+        elif check_passphrase_strength(phrase):
+            flash(request, "Passphrase: " + check_passphrase_strength(phrase) + ".", "err")
         else:
             await off_loop(users.set_signup_passphrase, phrase)
             flash(request, "Sign-up passphrase updated.")

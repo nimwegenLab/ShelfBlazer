@@ -13,14 +13,18 @@ Generic, site-independent files. Anything that names a host, a user, a path or a
 ## Checklist for a new server
 1. Docker Engine with the Compose plugin; a reverse proxy with TLS in front of `127.0.0.1:8000`.
    The proxy must raise the request body limit (uploads: up to 5 files of 25 MB per request) and pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
-   `X-Forwarded-For` must be **overwritten** with the client address (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`, not
-   `$proxy_add_x_forwarded_for`): the app trusts the header and takes its first address, so an appended header lets a client choose
-   its own address and get around the login throttling. Caddy's `reverse_proxy` does this by default.
+   `X-Forwarded-For` should carry the client address: in nginx `proxy_set_header X-Forwarded-For $remote_addr;` (a stock `proxy_params` appends with
+   `$proxy_add_x_forwarded_for`, which is safe too, see below). Without the header everybody looks like the proxy and shares one login throttle. Caddy's `reverse_proxy` sets it by default.
+   `compose.proxy.yaml` starts the app with `--forwarded-allow-ips "${SB_PROXY_NETS:-172.16.0.0/12}"`: only the proxy's address (as the container sees it,
+   normally the Docker bridge gateway) is believed, and the app takes the right-most address that is not one of those as the client, so a client cannot choose its own.
+   If your Docker uses other bridge addresses, set `SB_PROXY_NETS` in `.env` to the gateway of the compose network (`docker network inspect <project>_default`); never use `*`.
+   To check: sign in wrongly six times from one browser, then the login page must answer "Too many attempts" for that browser only, and the server log (`docker compose logs`) must show your own address in each "failed sign-in" line.
+   Set-password links contain a secret in the address: switch the proxy's access log off for them (nginx: `location /reset/ { access_log off; proxy_pass ...; }` with the same `proxy_set_header` lines) or make sure only administrators can read it. The app's own log hides the secret.
    The MCP endpoint `/mcp` (on unless `SHELFBLAZER_MCP=0` is in the container's environment) needs nothing special from the proxy: answers are plain JSON, no streaming or buffering setting. Its token handling was reviewed (design section 18). What an assistant reads goes to the person's AI account, so keep nothing confidential in records, or switch the endpoint off.
 2. A host folder for the runtime home (`data/` and `instance/`), owned by the user the container runs as (`SB_UID`, `SB_GID`).
 3. Create the data once on the server: `shelfblazer init-data --empty` (then `set-password admin`), or copy an existing `data/` and `instance/`. Never copy over a live instance.
 4. Load the image, set `.env`, start with `compose.proxy.yaml`, check `curl http://127.0.0.1:8000/login` returns 200.
-5. Back up the runtime home (see `docs/design.md`, sections 11 and 16.5).
+5. Back up the runtime home (see `docs/design.md`, sections 11 and 16.5). The data repository holds every record in clear text, hidden ones too: give a backup remote the same access list as the server, and keep the gpg private key off the server.
 
 ## Several groups on one server
 
